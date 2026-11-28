@@ -324,4 +324,1713 @@
       <div class="stat-line"><span class="muted">Filed to Landmark</span><b id="filedCount">0</b></div>
       <div class="stat-line"><span class="muted">Data source</span><b>ClinicalTrials.gov v2</b></div>
       <div style="margin-top:14px">
-        <button class="toolbtn" id="checkNow
+        <button class="toolbtn" id="checkNow">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-2.6-6.4"/><path d="M21 4v5h-5"/></svg>
+          Check for updates now
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <div id="ad-bottom"></div>
+
+  <footer>
+    <div class="monogram" aria-hidden="true">JNG</div>
+  </footer>
+</main>
+
+<div id="toast"></div>
+
+<script src="diseases.js"></script>
+<script src="oncology.js"></script>
+<script src="groups.js"></script>
+<script>
+/* ============================================================
+   SPECIALTIES  (mapped to your General Surgery folders)
+   ctg = ClinicalTrials.gov query.term for the live Phase III feed
+   ============================================================ */
+const SPECIALTIES = [
+  {id:'breast',    label:'Breast',            ctg:'breast cancer'},
+  {id:'colorectal',label:'Colorectal',        ctg:'colorectal cancer OR rectal cancer OR colon cancer'},
+  {id:'uppergi',   label:'Upper GI',          ctg:'esophageal cancer OR gastric cancer OR gastroesophageal junction OR gastrointestinal stromal tumor OR gastroesophageal reflux OR hiatal hernia OR achalasia'},
+  {id:'hpb',       label:'HPB',               ctg:'pancreatic cancer OR liver cancer OR hepatocellular OR biliary tract cancer OR pancreatitis OR gallstones'},
+  {id:'emergency', label:'Emergency',         ctg:'appendicitis OR diverticulitis OR bowel obstruction OR acute cholecystitis'},
+  {id:'trauma',    label:'Trauma',            ctg:'traumatic hemorrhage OR major trauma OR hemorrhagic shock'},
+  {id:'vascular',  label:'Vascular',          ctg:'abdominal aortic aneurysm OR carotid stenosis OR peripheral artery disease'},
+  {id:'endocrine', label:'Endocrine',         ctg:'thyroid cancer OR hyperparathyroidism OR adrenal tumor'},
+  {id:'melanoma',  label:'Melanoma',          ctg:'melanoma'},
+  {id:'sarcoma',   label:'Sarcoma / STS',     ctg:'soft tissue sarcoma OR retroperitoneal sarcoma',
+   drop:/\b(gist|gastrointestinal stromal|osteosarcoma|ewing|chondrosarcoma|bone sarcoma)\b/i,
+   excl:/\b(extremit(y|ies)|limbs?|limb-sparing|limb salvage|thigh)\b/i,
+   keep:/retroperitoneal/i,
+   pmDrop:'GIST[tiab] OR gastrointestinal stromal[tiab] OR osteosarcoma[tiab] OR ewing[tiab] OR chondrosarcoma[tiab] OR bone sarcoma[tiab]',
+   pmNot:'extremity[tiab] OR extremities[tiab] OR limb[tiab] OR limbs[tiab] OR thigh[tiab]',
+   pmKeep:'retroperitoneal[tiab]'},
+  {id:'hernia',    label:'Hernia / Abdo wall',ctg:'inguinal hernia OR ventral hernia OR incisional hernia OR abdominal wall reconstruction'},
+  {id:'sepsis',    label:'Sepsis',            ctg:'sepsis OR intra-abdominal infection OR peritonitis'},
+  {id:'smallbowel',label:'Small bowel',       ctg:'Crohn disease OR small bowel obstruction'},
+  {id:'transplant',label:'Transplant',   ctg:'liver transplantation OR kidney transplantation'},
+  {id:'headneck',  label:'Head & neck',       ctg:'head and neck cancer OR thyroid cancer OR parathyroid'}
+];
+const SPEC_LABEL = Object.fromEntries(SPECIALTIES.map(s=>[s.id,s.label]));
+
+/* ============================================================
+   GOOGLE ADSENSE
+   1) Put your publisher ID in ADS.client  (format: ca-pub-1234567890123456)
+   2) Put an ad unit ID in each slot (AdSense > Ads > By ad unit > Display ads)
+   While ADS.client is empty nothing renders. Add ?ads=preview to the
+   page URL to see where the ad spaces sit.
+   ============================================================ */
+const ADS = {
+  client: '',
+  slots: { top: '', feed: '', bottom: '' },
+  every: 8,   // one in-feed ad after every N cards
+  max: 4      // maximum in-feed ads per list
+};
+const ADS_PREVIEW = /[?&]ads=preview/.test(location.search);
+function adHTML(kind){
+  if(ADS.client && ADS.slots[kind]){
+    return `<div class="ad-slot"><span class="ad-label">Advertisement</span><ins class="adsbygoogle" style="display:block" data-ad-client="${ADS.client}" data-ad-slot="${ADS.slots[kind]}" data-ad-format="auto" data-full-width-responsive="true"></ins></div>`;
+  }
+  if(ADS_PREVIEW) return `<div class="ad-slot preview">Ad space (${kind})</div>`;
+  return '';
+}
+function withAds(items){
+  if(!adHTML('feed')) return items.join('');
+  let out='', n=0;
+  items.forEach((h,i)=>{
+    out+=h;
+    if((i+1)%ADS.every===0 && i<items.length-1 && n<ADS.max){ out+=adHTML('feed'); n++; }
+  });
+  return out;
+}
+function pushAds(){
+  if(!ADS.client) return;
+  document.querySelectorAll('ins.adsbygoogle:not([data-pushed])').forEach(ins=>{
+    if(ins.offsetWidth===0) return;           // hidden tab: push when it becomes visible
+    ins.setAttribute('data-pushed','1');
+    try{ (window.adsbygoogle=window.adsbygoogle||[]).push({}); }catch(e){}
+  });
+}
+function mountAds(){
+  ['top','bottom'].forEach(k=>{ const el=document.getElementById('ad-'+k); if(el) el.innerHTML=adHTML(k); });
+  if(ADS.client && !document.getElementById('adsense-js')){
+    const sc=document.createElement('script');
+    sc.id='adsense-js'; sc.async=true; sc.crossOrigin='anonymous';
+    sc.src='https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client='+encodeURIComponent(ADS.client);
+    document.head.appendChild(sc);
+  }
+  let t; const queue=()=>{ clearTimeout(t); t=setTimeout(pushAds,80); };
+  new MutationObserver(queue).observe(document.querySelector('main'),{childList:true,subtree:true,attributes:true,attributeFilter:['hidden']});
+  queue();
+}
+
+
+/* ============================================================
+   WATCHLIST - curated ongoing / key trials worth following.
+   nct (optional): if present, live status is pulled from the register.
+   tag: 'ongoing' (recruiting/active) | 'reported' (recently read out - also in Landmark)
+   ============================================================ */
+const WATCHLIST = [
+  {name:'STRASS2',      spec:'sarcoma',   nct:'NCT04031677', tag:'ongoing',
+   ask:'Neoadjuvant histology-specific chemotherapy + surgery vs surgery alone in high-risk retroperitoneal DDLPS / LMS (soft tissue). First Phase III of neoadjuvant systemic therapy in RPS.'},
+  {name:'CREST-2',      spec:'vascular',  nct:'NCT02089217', tag:'ongoing',
+   ask:'Carotid endarterectomy vs stenting vs intensive medical therapy alone for asymptomatic carotid stenosis.'},
+  {name:'PREOPANC-3',   spec:'hpb',       nct:'NCT04927780', tag:'ongoing',
+   ask:'Neoadjuvant FOLFIRINOX vs immediate surgery (both with adjuvant chemo) for resectable pancreatic cancer.'},
+  {name:'SANO',         spec:'uppergi',   tag:'ongoing',
+   ask:'Active surveillance vs standard oesophagectomy after neoadjuvant chemoradiotherapy in patients with a clinical complete response.'},
+  {name:'STAR-TREC',    spec:'colorectal',tag:'ongoing',
+   ask:'Organ preservation (chemoRT or short-course RT, watch-and-wait) vs total mesorectal excision in early rectal cancer.'},
+  {name:'MelMarT-II',   spec:'melanoma',  tag:'ongoing',
+   ask:'1 cm vs 2 cm wide-excision margins for primary cutaneous melanoma > 1 mm Breslow thickness.'},
+  {name:'POSNOC',       spec:'breast',    tag:'ongoing',
+   ask:'Adjuvant therapy alone vs axillary treatment (dissection or radiotherapy) for 1–2 macrometastatic sentinel nodes.'},
+  {name:'OMEC (prospective)', spec:'uppergi', tag:'ongoing',
+   ask:'Local metastasis-directed therapy + systemic vs systemic therapy alone in oligometastatic oesophagogastric cancer (definition/framework from the OMEC consensus).'},
+  {name:'SSG XXII',    spec:'uppergi',   nct:'NCT02413736', tag:'ongoing',
+   ask:'3 vs 5 years of adjuvant imatinib after resection of high-risk GIST, in patients who have completed 3 years of imatinib.'},
+  {name:'MATTERHORN',   spec:'uppergi',   nct:'NCT04592913', tag:'reported',
+   ask:'Perioperative durvalumab + FLOT vs FLOT in resectable gastric / GEJ adenocarcinoma. Reported - full card in Landmark.'},
+  {name:'ESOPEC',       spec:'uppergi',   nct:'NCT02509286', tag:'reported',
+   ask:'Perioperative FLOT vs neoadjuvant chemoradiotherapy (CROSS) in oesophageal adenocarcinoma. Reported - full card in Landmark.'},
+  {name:'NEO-AEGIS',    spec:'uppergi',   nct:'NCT01726452', tag:'reported',
+   ask:'Trimodality (CROSS) vs perioperative chemotherapy in oesophageal / junctional adenocarcinoma. Reported - full card in Landmark.'},
+  {name:'NADINA',       spec:'melanoma',  tag:'reported',
+   ask:'Neoadjuvant ipilimumab + nivolumab vs adjuvant nivolumab in macroscopic stage III melanoma. Reported - full card in Landmark.'}
+];
+
+/* ============================================================
+   CURATED LANDMARK TRIALS
+   loe: level of evidence tag · type: rct|meta|guide (spine colour)
+   ============================================================ */
+const TRIALS = [
+{spec:'uppergi',type:'rct',loe:'Phase III RCT',name:'GRID (GIST)',year:'2013',journal:'Lancet',pmid:'23177515',nct:'NCT01271712',pico:'Regorafenib versus placebo after imatinib and sunitinib in advanced GIST (199 participants).',find:['Median PFS 4.8 versus 0.9 months; HR 0.27.'],crit:['Placebo crossover complicates overall survival interpretation.'],bottom:'Evidence supporting third-line regorafenib.'},
+{spec:'uppergi',type:'rct',loe:'Phase III RCT',name:'INVICTUS (GIST)',year:'2020',journal:'Lancet Oncology',pmid:'32511981',nct:'NCT03353753',pico:'Ripretinib versus placebo after at least three prior therapies in advanced GIST (129 participants).',find:['Median PFS 6.3 versus 1.0 months; HR 0.15.'],crit:['Placebo crossover was permitted; selected trial population.'],bottom:'Evidence supporting fourth-line or later ripretinib.'},
+  /* ---------------- BREAST ---------------- */
+  {spec:'breast',type:'rct',loe:'RCT',name:'NSABP B-06',year:'1985 · 20-yr 2002',journal:'N Engl J Med',
+   pico:'Lumpectomy ± radiotherapy vs total mastectomy in operable breast cancer (≤4 cm).',
+   find:['No difference in disease-free, distant-disease-free, or overall survival across all three arms.','Breast-conserving surgery + radiotherapy became a valid alternative to mastectomy.','Radiotherapy after lumpectomy roughly halved ipsilateral in-breast recurrence.'],
+   crit:['Pre-dates modern systemic therapy, HER2 testing and screening-era small tumours.','Node-positive patients received chemotherapy non-uniformly by today’s standards.','Margins/pathology assessment differ from current practice.'],
+   bottom:'Established breast conservation + RT as equivalent to mastectomy - a foundational shift.'},
+  {spec:'breast',type:'rct',loe:'RCT',name:'ACOSOG Z0011',year:'2011',journal:'JAMA / Ann Surg',
+   pico:'SLNB alone vs completion axillary dissection in cT1–2 cN0 with 1–2 positive sentinel nodes, treated with BCS + whole-breast RT.',
+   find:['No difference in locoregional recurrence, disease-free or overall survival.','Avoiding ALND markedly reduced lymphoedema and wound morbidity.','Supported omitting ALND in a favourable, well-defined subgroup.'],
+   crit:['Closed early / underpowered; fewer events than planned.','Highly selected: BCS + tangential WBRT likely irradiated the low axilla.','Excludes mastectomy, ≥3 positive nodes, neoadjuvant patients.'],
+   bottom:'De-escalated the axilla for limited nodal disease treated with BCS + WBRT.'},
+  {spec:'breast',type:'rct',loe:'RCT',name:'AMAROS',year:'2014',journal:'Lancet Oncol',
+   pico:'Axillary radiotherapy vs axillary dissection for a positive sentinel node.',
+   find:['Comparable, very low axillary recurrence in both arms.','Significantly less lymphoedema with axillary RT.','Extended the "less surgery" principle to mastectomy patients.'],
+   crit:['Low overall event rate limits power to detect small differences.','A proportion had no further positive nodes on completion.','Long-term arm morbidity data still maturing.'],
+   bottom:'Axillary RT is a valid, lower-morbidity alternative to ALND for a positive SN.'},
+  {spec:'breast',type:'rct',loe:'RCT',name:'SOUND',year:'2023',journal:'JAMA Oncol',
+   pico:'Omit sentinel node biopsy vs SLNB in small (≤2 cm) cN0 breast cancer with a negative axillary ultrasound.',
+   find:['Non-inferior 5-yr distant disease-free survival with no axillary surgery.','No difference in recurrence in this low-risk, mostly ER+/HER2− group.','Questions routine SLNB in carefully selected small, imaging-negative tumours.'],
+   crit:['Very selected population; short follow-up for ER+ disease.','Nodal status omitted may affect systemic therapy decisions in some.','Not applicable to larger, higher-grade or HER2+/triple-negative tumours.'],
+   bottom:'Signals a future of axillary de-escalation, but for a narrow low-risk group.'},
+
+  {spec:'breast',type:'rct',loe:'RCT',name:'NSABP B-04',year:'1971 · 25-yr 2002',journal:'N Engl J Med',
+   pico:'Radical mastectomy vs total mastectomy ± radiotherapy for operable breast cancer.',
+   find:['No overall-survival difference across the three surgical approaches.','Refuted the Halstedian en-bloc radical paradigm.','Elective nodal dissection/radiotherapy did not improve survival.'],
+   crit:['Pre-systemic-therapy, pre-screening era.','Underpowered by modern standards.','Clinical (not pathological) nodal staging.'],
+   bottom:'Dismantled the radical-mastectomy dogma - more surgery was not better.'},
+  {spec:'breast',type:'rct',loe:'RCT',name:'Veronesi (Milan QUART)',year:'1981 · 20-yr 2002',journal:'N Engl J Med',
+   pico:'Quadrantectomy + axillary dissection + radiotherapy vs Halsted radical mastectomy.',
+   find:['Equivalent long-term survival to radical mastectomy.','European foundation for breast-conserving therapy alongside NSABP B-06.','Durable local control with whole-breast radiotherapy.'],
+   crit:['Quadrantectomy is a wider excision than modern lumpectomy.','Pre-modern systemic therapy.','Selected tumour sizes.'],
+   bottom:'Co-established breast conservation as equivalent to mastectomy.'},
+  {spec:'breast',type:'rct',loe:'RCT',name:'NSABP B-32',year:'2010',journal:'Lancet Oncol',
+   pico:'Sentinel-node biopsy alone vs SLNB + axillary dissection in clinically node-negative breast cancer.',
+   find:['When the sentinel node is negative, SLNB alone gives equivalent survival and regional control.','Established SLNB as the standard axillary staging procedure.','Lower arm morbidity than routine ALND.'],
+   crit:['Applies to SLN-negative disease.','Requires reliable mapping technique.','Superseded questions now focus on SLN-positive management.'],
+   bottom:'SLNB alone is standard when the sentinel node is negative.'},
+  {spec:'breast',type:'rct',loe:'RCT',name:'ACOSOG Z1071',year:'2013',journal:'JAMA',
+   pico:'Sentinel-node biopsy after neoadjuvant chemotherapy in cN1 disease converting to clinically node-negative.',
+   find:['False-negative rate ~12.6% overall - above the pre-set 10% threshold.','Falls below 10% with ≥3 nodes retrieved, dual tracer, and clipped-node removal.','Shaped modern post-neoadjuvant axillary staging (targeted axillary dissection).'],
+   crit:['Single-node or single-tracer sampling is unreliable.','Requires clip placement and retrieval discipline.','Longer-term oncologic safety still being defined.'],
+   bottom:'Post-chemo SLNB is feasible only with meticulous, clip-guided technique.'},
+  {spec:'breast',type:'rct',loe:'RCT',name:'KEYNOTE-522',year:'2020–24',journal:'N Engl J Med',
+   pico:'Neoadjuvant pembrolizumab + chemotherapy → adjuvant pembrolizumab vs chemotherapy alone in high-risk early triple-negative breast cancer.',
+   find:['Improved pathological complete response and event-free survival (7-yr EFS ~78% vs ~70%).','Statistically significant overall-survival benefit.','New standard of care for high-risk early TNBC.'],
+   crit:['Immune-related toxicity, some irreversible (endocrine).','Benefit vs de-escalation in pCR patients still being refined.','Cost and access.'],
+   bottom:'Perioperative pembrolizumab is standard for high-risk early TNBC.'},
+  {spec:'breast',type:'rct',loe:'RCT',name:'CREATE-X',year:'2017',journal:'N Engl J Med',
+   pico:'Adjuvant capecitabine vs placebo for HER2-negative residual invasive disease after neoadjuvant chemotherapy.',
+   find:['Improved disease-free and overall survival.','Largest benefit in the triple-negative subgroup.','Established post-neoadjuvant escalation for residual disease.'],
+   crit:['Japanese/Korean population; capecitabine tolerability varies.','Now combined with/compared to immunotherapy pathways.','Hand-foot syndrome and dosing challenges.'],
+   bottom:'Adjuvant capecitabine helps HER2-negative residual disease, especially TNBC.'},
+  {spec:'breast',type:'rct',loe:'RCT',name:'RxPONDER',year:'2021',journal:'N Engl J Med',
+   pico:'Chemotherapy benefit by Oncotype recurrence score (≤25) in 1–3 node-positive HR+/HER2− breast cancer.',
+   find:['Postmenopausal women with RS ≤25 derived no chemotherapy benefit.','Premenopausal women did benefit from chemotherapy.','Refined chemo decisions in node-positive, genomically low-risk disease.'],
+   crit:['Premenopausal benefit may partly reflect ovarian suppression.','Applies to RS ≤25 only.','Menopausal-status interaction still debated.'],
+   bottom:'Node-positive RS ≤25: skip chemo if postmenopausal; consider it if premenopausal.'},
+  {spec:'breast',type:'rct',loe:'RCT',name:'monarchE',year:'2020',journal:'Lancet Oncol / J Clin Oncol',
+   pico:'Adjuvant abemaciclib + endocrine therapy vs endocrine therapy alone in high-risk node-positive HR+/HER2− breast cancer.',
+   find:['Improved invasive disease-free survival, sustained beyond treatment.','Established adjuvant CDK4/6 inhibition for high-risk disease.','Benefit in node-heavy / high-grade / large tumours.'],
+   crit:['Toxicity (diarrhoea, cytopenias, VTE) and 2-year duration.','High-risk definition selects a specific subgroup.','Overall-survival data still maturing.'],
+   bottom:'Adjuvant abemaciclib benefits high-risk node-positive HR+ breast cancer.'},
+
+  /* ---------------- COLORECTAL ---------------- */
+  {spec:'colorectal',type:'rct',loe:'RCT',name:'COST',year:'2004',journal:'N Engl J Med',
+   pico:'Laparoscopic-assisted vs open colectomy for colon cancer.',
+   find:['Equivalent 3-yr recurrence and overall survival.','No increase in wound/port-site recurrence.','Faster recovery and shorter stay with laparoscopy.'],
+   crit:['Credentialed surgeons only - results may not generalise to early learning curves.','Excluded rectal, T4 and obstructing/perforated tumours.','Conversion rate ~21%.'],
+   bottom:'Legitimised laparoscopic colectomy oncologically for colon cancer.'},
+  {spec:'colorectal',type:'rct',loe:'RCT',name:'ALaCaRT & ACOSOG Z6051',year:'2015',journal:'JAMA',
+   pico:'Laparoscopic vs open resection for rectal cancer - pathological composite (CRM, TME completeness, distal margin).',
+   find:['Both failed to establish non-inferiority of the pathological composite endpoint.','Raised caution about routine laparoscopic rectal resection.','ALaCaRT was the Australasian contribution to this question.'],
+   crit:['Composite pathological surrogate, not long-term oncologic outcome.','Non-inferiority margins were debated as clinically arbitrary.','Later long-term survival/recurrence data proved broadly similar between approaches.'],
+   bottom:'Pathology raised flags, but long-term oncologic outcomes ended up comparable.'},
+  {spec:'colorectal',type:'rct',loe:'RCT',name:'PROSPECT',year:'2023',journal:'N Engl J Med',
+   pico:'Neoadjuvant FOLFOX with selective chemoradiotherapy vs standard chemoradiotherapy in locally advanced rectal cancer.',
+   find:['FOLFOX-first with selective RT was non-inferior for disease-free survival.','Spared pelvic radiotherapy in most patients.','Reduces long-term RT toxicity (fertility, bowel, sexual function).'],
+   crit:['Excluded the highest-risk / threatened-CRM tumours.','Mostly cT2N+ or cT3 with non-threatened margins.','Requires reliable restaging and multidisciplinary discipline.'],
+   bottom:'RT can be selectively omitted in intermediate-risk rectal cancer.'},
+  {spec:'colorectal',type:'rct',loe:'RCT',name:'FOxTROT',year:'2023',journal:'J Clin Oncol',
+   pico:'Neoadjuvant chemotherapy vs immediate surgery for operable colon cancer.',
+   find:['Reduced 2-yr recurrence and produced significant downstaging.','Lower rate of incomplete resection.','Safe - no increase in surgical morbidity.'],
+   crit:['Absolute benefit modest; optimal patient selection still evolving.','Mismatch-repair-deficient tumours derive little benefit from neoadjuvant chemo.','Risk of over-treating clinically over-staged patients.'],
+   bottom:'Opens the door to neoadjuvant chemo for selected locally advanced colon cancer.'},
+  {spec:'colorectal',type:'rct',loe:'RCT',name:'RAPIDO / OPRA (TNT)',year:'2021–22',journal:'Lancet Oncol / JCO',
+   pico:'Total neoadjuvant therapy vs standard chemoradiotherapy in locally advanced rectal cancer.',
+   find:['TNT improved disease-free survival and pathological complete response rates.','OPRA showed organ preservation (watch-and-wait) is feasible in responders.','Higher rates of clinical complete response enabling non-operative management.'],
+   crit:['RAPIDO showed more locoregional regrowth on longer follow-up.','Watch-and-wait requires intensive surveillance and salvage capacity.','Long-term functional and survival data still maturing.'],
+   bottom:'TNT boosts response and enables organ preservation - with a regrowth trade-off.'},
+
+  {spec:'colorectal',type:'rct',loe:'RCT',name:'CLASICC',year:'2007',journal:'J Clin Oncol / Br J Surg',
+   pico:'Laparoscopic vs open resection for colon and rectal cancer.',
+   find:['Laparoscopic colonic resection non-inferior long-term.','Early concern over circumferential margin in laparoscopic rectal resection.','Long-term oncologic outcomes ultimately comparable.'],
+   crit:['Early learning-curve era; high conversion rates.','CRM signal in rectal cancer drove later dedicated trials.','Technology/technique have since advanced.'],
+   bottom:'Supported laparoscopic colon resection; raised the rectal-CRM question later addressed by COLOR II/ALaCaRT.'},
+  {spec:'colorectal',type:'rct',loe:'RCT',name:'COLOR II',year:'2015',journal:'N Engl J Med',
+   pico:'Laparoscopic vs open surgery for rectal cancer.',
+   find:['Similar locoregional recurrence, disease-free and overall survival.','Laparoscopic approach oncologically safe in experienced hands.','Faster recovery with laparoscopy.'],
+   crit:['Expert high-volume centres - generalisability.','Contrasts with pathological-endpoint concerns of ALaCaRT/Z6051.','Robotic era now overlaps.'],
+   bottom:'In expert hands, laparoscopic rectal resection is oncologically safe.'},
+  {spec:'colorectal',type:'rct',loe:'RCT',name:'German CAO/ARO/AIO-94',year:'2004 · 11-yr 2012',journal:'N Engl J Med',
+   pico:'Preoperative vs postoperative chemoradiotherapy for locally advanced rectal cancer.',
+   find:['Preoperative chemoRT improved local control and reduced toxicity.','Higher sphincter-preservation rate.','Established neoadjuvant chemoRT as the standard.'],
+   crit:['No overall-survival difference.','Pre-TNT era.','Long-course schedule with its own morbidity.'],
+   bottom:'Preoperative chemoRT beats postoperative - the neoadjuvant standard was set here.'},
+  {spec:'colorectal',type:'rct',loe:'RCT',name:'Dutch TME',year:'2001 · 12-yr 2011',journal:'N Engl J Med / Lancet Oncol',
+   pico:'Preoperative short-course radiotherapy + total mesorectal excision vs TME alone.',
+   find:['Short-course RT roughly halved local recurrence.','Standardised high-quality TME surgery.','Greatest benefit with involved/threatened margins.'],
+   crit:['No overall-survival benefit.','Radiotherapy late morbidity (bowel, sexual, fertility).','Modern selective-RT strategies now refine use.'],
+   bottom:'Short-course RT + quality TME cut local recurrence - a foundational rectal trial.'},
+  {spec:'colorectal',type:'rct',loe:'RCT',name:'Stockholm III',year:'2017',journal:'Lancet Oncol',
+   pico:'Short-course RT (immediate vs delayed surgery) vs long-course RT for rectal cancer.',
+   find:['Short-course RT with delayed surgery was oncologically comparable.','Delay reduced postoperative complications vs immediate surgery.','Supported flexible RT scheduling.'],
+   crit:['Not powered for survival.','Delayed-surgery logistics.','Pre-dates routine TNT.'],
+   bottom:'Short-course RT with a delay is a valid, lower-morbidity option.'},
+  {spec:'colorectal',type:'rct',loe:'RCT',name:'PRODIGE 23',year:'2021 · 7-yr 2024',journal:'Lancet Oncol',
+   pico:'Total neoadjuvant therapy with induction mFOLFIRINOX + chemoRT vs chemoRT for cT3/4 rectal cancer.',
+   find:['Improved disease-free survival (7-yr ~68% vs ~63%) and overall survival.','Higher pathological complete response.','Reduced distant metastatic recurrence.'],
+   crit:['FOLFIRINOX toxicity in a curative setting.','Intensive multi-agent schedule.','Optimal TNT sequence (vs RAPIDO) still debated.'],
+   bottom:'Induction FOLFIRINOX TNT improves survival in locally advanced rectal cancer.'},
+  {spec:'colorectal',type:'rct',loe:'RCT',name:'IDEA collaboration',year:'2018',journal:'N Engl J Med',
+   pico:'3 vs 6 months of adjuvant oxaliplatin-based chemotherapy in stage III colon cancer (pooled).',
+   find:['3 months non-inferior to 6 months in low-risk (T1-3 N1) disease, especially with CAPOX.','Markedly less oxaliplatin neurotoxicity with 3 months.','High-risk (T4/N2) may still favour 6 months.'],
+   crit:['Formal non-inferiority not met for the whole population.','Regimen (CAPOX vs FOLFOX) interacts with duration.','Risk-stratified decision required.'],
+   bottom:'3 months of adjuvant oxaliplatin suffices for low-risk stage III - far less neuropathy.'},
+
+  /* ---------------- UPPER GI ---------------- */
+  {spec:'uppergi',type:'rct',loe:'RCT',name:'CROSS',year:'2012',journal:'N Engl J Med',
+   pico:'Neoadjuvant chemoradiotherapy (carbo/paclitaxel + 41.4 Gy) + surgery vs surgery alone for oesophageal/GEJ cancer.',
+   find:['Improved median overall survival (~49 vs 24 months).','Higher R0 resection rate and meaningful pathological complete response.','Benefit seen in both adenocarcinoma and squamous histology.'],
+   crit:['Predominantly adenocarcinoma; role vs definitive chemoRT in squamous debated.','Now challenged by perioperative chemotherapy (FLOT) in adenocarcinoma.','Surgery-alone control arm no longer reflects best practice.'],
+   bottom:'Established neoadjuvant chemoRT as a standard for resectable oesophageal cancer.'},
+  {spec:'uppergi',type:'rct',loe:'RCT',name:'FLOT4',year:'2019',journal:'Lancet',
+   pico:'Perioperative FLOT vs ECF/ECX in resectable gastric / GEJ adenocarcinoma.',
+   find:['Superior overall and disease-free survival with FLOT.','Higher pathological complete response.','Now the standard perioperative regimen for fit patients.'],
+   crit:['Restricted to fitter patients - significant toxicity.','Applicability to older/frail or GEJ-vs-CROSS overlap remains discussed.','Completion of postoperative cycles is challenging.'],
+   bottom:'FLOT is the modern perioperative backbone for gastric/GEJ adenocarcinoma.'},
+  {spec:'uppergi',type:'rct',loe:'RCT',name:'MAGIC',year:'2006',journal:'N Engl J Med',
+   pico:'Perioperative ECF chemotherapy vs surgery alone in resectable gastro-oesophageal adenocarcinoma.',
+   find:['Improved overall and progression-free survival.','Established the perioperative chemotherapy concept in the West.','Downstaged tumours and improved curative resection rates.'],
+   crit:['Low completion of postoperative chemotherapy (~40%).','Pre-dates routine D2 lymphadenectomy standardisation.','Superseded by FLOT4 for efficacy.'],
+   bottom:'Introduced perioperative chemo - later outperformed by FLOT.'},
+  {spec:'uppergi',type:'rct',loe:'RCT',name:'Dutch D1D2',year:'2010 (15-yr)',journal:'Lancet Oncol',
+   pico:'D1 vs D2 lymphadenectomy for gastric cancer.',
+   find:['D2 reduced locoregional recurrence and gastric-cancer-related death long-term.','Supports spleen- and pancreas-preserving D2 dissection.','Shaped modern nodal dissection standards outside Asia.'],
+   crit:['Higher perioperative morbidity/mortality in D2, largely from splenectomy/pancreatectomy.','Surgical quality/contamination affected early results.','Benefit only clear on very long follow-up.'],
+   bottom:'Pancreas/spleen-preserving D2 is the standard for adequate nodal clearance.'},
+  {spec:'uppergi',type:'rct',loe:'RCT',name:'LOTUS / REFLUX',year:'2009–11',journal:'JAMA / BMJ',
+   pico:'Laparoscopic anti-reflux surgery vs long-term PPI therapy for chronic GORD.',
+   find:['Surgery gave at least equivalent - often superior - reflux control at 5 years.','Higher patient-reported symptom control in surgical arms.','Durable quality-of-life benefit for well-selected patients.'],
+   crit:['Post-fundoplication dysphagia, gas-bloat and flatulence.','Some loss of effect and reoperation over longer follow-up.','Patient selection and objective reflux confirmation are critical.'],
+   bottom:'Anti-reflux surgery is a durable alternative to lifelong PPIs in selected GORD.'},
+  {spec:'uppergi',type:'rct',loe:'RCT',name:'CheckMate 577',year:'2021',journal:'N Engl J Med',
+   pico:'Adjuvant nivolumab vs placebo after neoadjuvant chemoradiotherapy + R0 resection of oesophageal / GEJ cancer with residual pathological disease (ypN+ or ypT+).',
+   find:['Roughly doubled median disease-free survival (~22 vs 11 months).','Benefit across both adenocarcinoma and squamous histology.','Established adjuvant immunotherapy as standard for residual disease after the CROSS pathway.'],
+   crit:['Applies only to residual disease after neoadjuvant chemoRT + surgery - not pCR patients.','DFS endpoint; mature overall-survival data came later.','Immune-related toxicity, cost and access constraints.'],
+   bottom:'Give adjuvant nivolumab for residual disease after neoadjuvant chemoRT + resection.'},
+  {spec:'uppergi',type:'rct',loe:'RCT',name:'CheckMate 649 & 648',year:'2021–22',journal:'Lancet / N Engl J Med',
+   pico:'First-line nivolumab + chemotherapy (± ipilimumab) vs chemotherapy in advanced gastric/GEJ/oesophageal adenocarcinoma (649) and oesophageal squamous cell carcinoma (648).',
+   find:['Improved overall and progression-free survival with added nivolumab.','Benefit concentrated in PD-L1-high tumours (CPS ≥5 in 649; ≥1% in 648).','Brought checkpoint inhibition into first-line upper-GI cancer.'],
+   crit:['Metastatic/advanced setting - not a surgical decision per se, but shapes perioperative strategy.','Limited benefit in PD-L1-low disease.','Chemo-immunotherapy toxicity and biomarker-testing dependence.'],
+   bottom:'Checkpoint inhibitors are now first-line in PD-L1-high advanced upper-GI cancer.'},
+  {spec:'uppergi',type:'rct',loe:'RCT',name:'MATTERHORN',year:'2024–25',journal:'N Engl J Med',
+   pico:'Perioperative durvalumab + FLOT vs placebo + FLOT in resectable gastric / GEJ adenocarcinoma (n=948).',
+   find:['Significantly improved event-free survival (HR ~0.71) and, on final analysis, overall survival.','Higher pathological node-negativity (ypN0 ~58% vs ~45%) and pathological complete response.','Benefit independent of PD-L1 status - supported as a new perioperative standard.'],
+   crit:['Adds immunotherapy cost and immune-related toxicity to FLOT.','Long-term survival data still maturing at first OS report.','~20% Asian enrolment; benefit across all subgroups still being defined.'],
+   bottom:'Adding perioperative durvalumab to FLOT is a new standard for resectable gastric/GEJ adenocarcinoma.'},
+  {spec:'uppergi',type:'rct',loe:'RCT',name:'ESOPEC',year:'2024',journal:'N Engl J Med / ASCO Plenary',
+   pico:'Perioperative FLOT vs neoadjuvant chemoradiotherapy (CROSS) for resectable oesophageal / GEJ adenocarcinoma (n=438).',
+   find:['FLOT significantly improved overall survival - median ~66 vs 37 months (HR ~0.70).','5-year survival ~51% vs ~39% favouring FLOT.','Similar surgical morbidity and postoperative mortality between arms.'],
+   crit:['Adenocarcinoma only - not applicable to squamous cell carcinoma.','CROSS arm did not receive modern adjuvant nivolumab (CheckMate 577), possibly disadvantaging it.','German centres with high curative-resection rates; consider generalisability.'],
+   bottom:'For resectable oesophageal adenocarcinoma, perioperative FLOT outperforms CROSS chemoRT.'},
+  {spec:'uppergi',type:'rct',loe:'RCT',name:'NEO-AEGIS',year:'2023',journal:'Lancet Gastroenterol Hepatol',
+   pico:'Trimodality chemoradiotherapy (CROSS) vs perioperative chemotherapy (MAGIC/FLOT) for oesophageal / junctional adenocarcinoma.',
+   find:['No significant overall-survival difference between the two strategies.','CROSS produced greater pathological response/downstaging; survival comparable.','Supported perioperative chemotherapy as an acceptable standard.'],
+   crit:['Largely MAGIC-era chemo during recruitment; fewer received FLOT.','Underpowered relative to evolving standards - interpret alongside ESOPEC.','Adenocarcinoma only.'],
+   bottom:'Both trimodality and perioperative chemo are acceptable - later refined toward FLOT by ESOPEC.'},
+  {spec:'uppergi',type:'rct',loe:'RCT',name:'TOPGEAR',year:'2024',journal:'N Engl J Med',
+   pico:'Perioperative chemotherapy ± preoperative chemoradiotherapy (45 Gy) for resectable gastric / GEJ adenocarcinoma (AGITG/TROG/EORTC/CCTG, n=574).',
+   find:['Preoperative chemoRT roughly doubled pathological complete response (~17% vs 8%).','No improvement in overall or progression-free survival (5-yr OS ~45% both arms).','ChemoRT was delivered safely without excess surgical morbidity.'],
+   crit:['Improved pathology did not translate into a survival benefit.','ECF permitted alongside FLOT during the trial era.','Supports reserving chemoRT for selected/non-surgical cases, not routine use.'],
+   bottom:'Adding preop chemoRT to perioperative chemo improves pCR but not survival - not routine.'},
+  {spec:'uppergi',type:'rct',loe:'RCT',name:'REGATTA',year:'2016',journal:'Lancet Oncol',
+   pico:'Palliative gastrectomy + chemotherapy vs chemotherapy alone in advanced gastric cancer with a single non-curable factor (Japan/Korea/Singapore).',
+   find:['No survival benefit from adding non-curative gastrectomy.','Trial stopped early for futility.','Established chemotherapy alone as standard for incurable gastric cancer.'],
+   crit:['Specific single-incurable-factor population (limited liver/peritoneal/para-aortic node).','Pre-dates modern immunotherapy and targeted regimens.','Does not address conversion surgery after an excellent response.'],
+   bottom:'Don’t perform non-curative gastrectomy for incurable gastric cancer - chemotherapy alone.'},
+  {spec:'uppergi',type:'guide',loe:'Consensus / RCT programme',name:'OMEC project',year:'2022–24',journal:'EJSO / Eur J Cancer',
+   pico:'European multidisciplinary consensus defining oligometastatic oesophagogastric cancer and framing local metastasis-directed therapy.',
+   find:['Produced a restrictive, standardised definition of oligometastatic disease (OMEC-1 to -4).','Frames when to add local therapy (metastasectomy / SBRT) to systemic treatment.','Endorsed by ESSO/ESMO/ESTRO/EORTC; underpins prospective trials.'],
+   crit:['A consensus/guideline framework, not a single completed RCT.','Associated RENAISSANCE trial: no OS benefit from adding surgery except retroperitoneal-node-only disease.','Optimal patient selection and durable benefit still under study.'],
+   bottom:'Gives a common definition and trial framework for oligometastatic OG cancer - evidence still maturing.'},
+
+  {spec:'uppergi',type:'rct',loe:'RCT',name:'SSG XVIII / AIO (GIST)',year:'2012 · 10-yr 2020',journal:'JAMA / JAMA Oncol',
+   pico:'3 vs 1 year of adjuvant imatinib after resection of high-risk, KIT-positive GIST (n=400).',
+   find:['5-year recurrence-free survival 65.6% vs 47.9% favouring 3 years.','5-year overall survival 92% vs 81.7%; at 10 years 79% vs 65% (HR 0.55).','Made 3 years of adjuvant imatinib the standard for high-risk GIST.'],
+   crit:['Open-label; recurrences still occurred after imatinib was stopped.','Ruptured GIST showed no significant benefit from 3 years; benefit was clearest with KIT exon 11 deletion or indel mutations.','About a quarter of the 3-year arm stopped early for reasons other than GIST.'],
+   bottom:'Give 3 years of adjuvant imatinib after resection of high-risk GIST.'},
+  {spec:'uppergi',type:'rct',loe:'RCT',name:'ACOSOG Z9001 (GIST)',year:'2009',journal:'Lancet',
+   pico:'Adjuvant imatinib for 1 year vs placebo after resection of KIT-positive primary GIST of 3 cm or more.',
+   find:['1-year recurrence-free survival 98% vs 83% (HR 0.35).','First randomised proof that adjuvant imatinib delays recurrence.','No overall-survival difference; most placebo patients crossed to imatinib on relapse.'],
+   crit:['One year of treatment was later shown to be too short (SSG XVIII).','Not powered for overall survival; crossover diluted any survival signal.','RFS benefit was strongest in KIT exon 11 deletions, so genotype matters.'],
+   bottom:'Established adjuvant imatinib for resected GIST; the duration question went to SSG XVIII.'},
+  {spec:'uppergi',type:'rct',loe:'RCT',name:'EORTC 62024 (GIST)',year:'2015',journal:'J Clin Oncol',
+   pico:'2 years of adjuvant imatinib vs observation after resection of intermediate- or high-risk GIST.',
+   find:['Longer imatinib failure-free survival with 2 years of treatment.','5-year recurrence-free survival 69% vs 63%.','No significant overall-survival advantage.'],
+   crit:['Included many intermediate-risk patients, who gain less than high-risk patients.','Two years is shorter than the 3-year standard from SSG XVIII.','Supports risk-adapted use rather than treating every resected GIST.'],
+   bottom:'Adjuvant imatinib is for high-risk GIST; intermediate-risk benefit is smaller.'},
+  {spec:'uppergi',type:'guide',loe:'Phase II',name:'PERSIST-5 (GIST)',year:'2018',journal:'JAMA Oncol',
+   pico:'Single-arm trial of 5 years of adjuvant imatinib after resection of intermediate- or high-risk GIST.',
+   find:['Estimated 5-year recurrence-free survival 90% and overall survival 95%.','Imatinib prevented recurrence while patients stayed on treatment, mainly in imatinib-sensitive mutations.','Raised the question of whether longer than 3 years helps.'],
+   crit:['Single arm, so it cannot show a benefit over 3 years.','Recurrences appeared once treatment stopped.','The randomised SSG XXII trial is testing 3 vs 5 years.'],
+   bottom:'Five years looks active but is unproven against 3 years; SSG XXII will answer it.'},
+
+  /* ---------------- HPB ---------------- */
+  {spec:'hpb',type:'rct',loe:'RCT',name:'PRODIGE 24 / CCTG PA6',year:'2018',journal:'N Engl J Med',
+   pico:'Adjuvant modified FOLFIRINOX vs gemcitabine after resection of pancreatic cancer.',
+   find:['Substantial improvement in disease-free and overall survival (median OS ~54 vs 35 months).','Best adjuvant survival reported in resected pancreatic cancer.','Established mFOLFIRINOX as adjuvant standard for fit patients.'],
+   crit:['Selected fit patients with good performance status.','Considerable toxicity; not tolerable for many real-world patients.','Requires timely recovery from major pancreatic surgery.'],
+   bottom:'mFOLFIRINOX is the adjuvant standard after pancreatic resection in fit patients.'},
+  {spec:'hpb',type:'rct',loe:'RCT',name:'LEOPARD / LEOPARD-2',year:'2019',journal:'Ann Surg / Lancet Gastro Hep',
+   pico:'Minimally invasive vs open pancreatic resection (distal pancreatectomy; pancreatoduodenectomy).',
+   find:['Laparoscopic distal pancreatectomy gave faster functional recovery.','Comparable complication profile for distal resections in expert hands.','Defined a role for MIS in the pancreatic tail.'],
+   crit:['LEOPARD-2 (laparoscopic Whipple) was stopped for higher 90-day mortality.','Strongly centre- and surgeon-experience dependent.','MIS pancreatoduodenectomy remains high-risk outside expert units.'],
+   bottom:'MIS distal pancreatectomy - yes; MIS Whipple - only in expert hands.'},
+  {spec:'hpb',type:'rct',loe:'RCT',name:'CLOCC',year:'2017 (long-term)',journal:'J Natl Cancer Inst',
+   pico:'Radiofrequency ablation + systemic therapy vs systemic therapy alone for unresectable colorectal liver metastases.',
+   find:['Improved overall survival with added local ablation.','Supports aggressive local treatment of liver-limited disease.','Reinforced multimodal management of oligometastatic CRC.'],
+   crit:['Small trial; ablation technology has since evolved.','Selection of oligometastatic, ablatable disease is key.','Not a substitute for resection where feasible.'],
+   bottom:'Local ablation adds survival in selected unresectable colorectal liver mets.'},
+  {spec:'hpb',type:'rct',loe:'RCT',name:'ACDC - early vs delayed chole',year:'2013',journal:'Ann Surg',
+   pico:'Early (<24 h) vs delayed laparoscopic cholecystectomy for acute cholecystitis.',
+   find:['Early surgery lowered overall morbidity.','Shorter total hospital stay and lower costs.','No increase in bile duct injury or conversion.'],
+   crit:['Requires timely theatre access and appropriate expertise.','Very delayed presentation (>72 h) less well represented.','Frail/high-risk patients need individualised timing.'],
+   bottom:'Index-admission early lap chole is preferred for acute cholecystitis.'},
+
+  {spec:'hpb',type:'rct',loe:'RCT',name:'CONKO-001',year:'2007 · 2013',journal:'JAMA',
+   pico:'Adjuvant gemcitabine vs observation after resection of pancreatic cancer.',
+   find:['Improved disease-free and overall survival.','Established adjuvant chemotherapy as standard after pancreatic resection.','Durable long-term benefit.'],
+   crit:['Superseded by combination regimens (ESPAC-4, PRODIGE 24).','Gemcitabine monotherapy now reserved for less-fit patients.','Modest absolute gain.'],
+   bottom:'Proved adjuvant chemotherapy works - the platform for later regimens.'},
+  {spec:'hpb',type:'rct',loe:'RCT',name:'ESPAC-4',year:'2017',journal:'Lancet',
+   pico:'Adjuvant gemcitabine + capecitabine vs gemcitabine alone after pancreatic resection.',
+   find:['Improved overall survival with the doublet.','Benefit even with R1 resection.','Was a standard until mFOLFIRINOX for fit patients.'],
+   crit:['Added toxicity vs monotherapy.','Now second to mFOLFIRINOX (PRODIGE 24) in fit patients.','Fitness-dependent.'],
+   bottom:'Gem+capecitabine improved survival - now behind mFOLFIRINOX for fit patients.'},
+  {spec:'hpb',type:'rct',loe:'RCT',name:'PREOPANC',year:'2020 · long-term 2022',journal:'J Clin Oncol',
+   pico:'Neoadjuvant gemcitabine-based chemoradiotherapy vs upfront surgery for resectable / borderline pancreatic cancer.',
+   find:['Long-term overall-survival benefit with neoadjuvant therapy.','Higher R0 resection rate.','Greatest benefit in borderline-resectable disease.'],
+   crit:['Initial analysis did not meet significance; benefit emerged long-term.','Single-agent gemcitabine backbone (now FOLFIRINOX explored).','Some never reach surgery.'],
+   bottom:'Neoadjuvant therapy improves survival, especially in borderline-resectable pancreatic cancer.'},
+  {spec:'hpb',type:'rct',loe:'RCT',name:'NORPACT-1',year:'2024',journal:'Lancet Gastroenterol Hepatol',
+   pico:'Neoadjuvant FOLFIRINOX vs upfront surgery for clearly resectable pancreatic head cancer (phase II).',
+   find:['No overall-survival benefit from neoadjuvant chemotherapy.','Questioned routine neoadjuvant therapy in clearly resectable disease.','Upfront surgery + adjuvant remained appropriate.'],
+   crit:['Phase II, modest size.','Applies to clearly resectable (not borderline) tumours.','Per-protocol signals debated.'],
+   bottom:'For clearly resectable pancreatic cancer, neoadjuvant chemo showed no survival gain.'},
+  {spec:'hpb',type:'rct',loe:'RCT',name:'OSLO-COMET',year:'2018',journal:'Ann Surg',
+   pico:'Laparoscopic vs open resection of colorectal liver metastases.',
+   find:['Fewer postoperative complications with laparoscopy.','Comparable resection margins and oncologic outcomes.','Shorter hospital stay.'],
+   crit:['Parenchyma-sparing/minor resections predominate.','Major/posterosuperior resections need expertise.','Cost-effectiveness context-dependent.'],
+   bottom:'Laparoscopic liver resection for colorectal mets is safe with fewer complications.'},
+  {spec:'hpb',type:'rct',loe:'RCT',name:'LIGRO (ALPPS)',year:'2018',journal:'Ann Surg',
+   pico:'ALPPS vs two-stage hepatectomy for colorectal liver metastases with a small future liver remnant.',
+   find:['Higher resection-completion rate (~92% vs ~57%).','Faster, more reliable remnant hypertrophy.','Comparable survival where resection achieved.'],
+   crit:['Historically higher perioperative morbidity/mortality with ALPPS.','Highly technique- and centre-dependent.','Careful patient selection essential.'],
+   bottom:'ALPPS achieves resection more often than two-stage - at a higher perioperative risk.'},
+
+  /* ---------------- EMERGENCY ---------------- */
+  {spec:'emergency',type:'rct',loe:'RCT',name:'CODA',year:'2020',journal:'N Engl J Med',
+   pico:'Antibiotics vs appendicectomy for acute appendicitis.',
+   find:['Antibiotics non-inferior for 30-day quality-of-life outcome.','Avoided surgery in the majority initially.','Offers a genuine non-operative option in selected patients.'],
+   crit:['~25–30% underwent appendicectomy within 90 days; more with an appendicolith.','Composite/QoL primary endpoint rather than treatment success.','High crossover and no long-term recurrence resolution.'],
+   bottom:'Antibiotics-first is reasonable for uncomplicated appendicitis - worse with appendicolith.'},
+  {spec:'emergency',type:'rct',loe:'RCT',name:'APPAC',year:'2015 · 5-yr 2018',journal:'JAMA',
+   pico:'Antibiotics vs surgery for CT-confirmed uncomplicated appendicitis.',
+   find:['Roughly two-thirds avoided surgery at 5 years.','No worse outcomes for those who ultimately needed appendicectomy.','Reinforced antibiotics as a viable strategy.'],
+   crit:['CT-confirmed uncomplicated cases only (no appendicolith/perforation).','~40% recurrence over 5 years.','Not applicable to complicated appendicitis.'],
+   bottom:'Durable evidence that many uncomplicated cases resolve without surgery.'},
+  {spec:'emergency',type:'rct',loe:'RCT',name:'LOLA / SCANDIV / DILALA',year:'2015–19',journal:'Ann Surg / JAMA',
+   pico:'Laparoscopic peritoneal lavage vs sigmoid resection for perforated (Hinchey III) diverticulitis.',
+   find:['Lavage avoids a stoma and can shorten initial recovery.','Feasible in purulent (non-faeculent) peritonitis.','Adds a middle option between antibiotics and resection.'],
+   crit:['Higher rate of reintervention/persistent sepsis with lavage.','Faeculent peritonitis (Hinchey IV) excluded / does poorly.','Trials heterogeneous with conflicting signals.'],
+   bottom:'Lavage may spare a stoma in purulent perforation, at a reintervention cost.'},
+
+  {spec:'emergency',type:'rct',loe:'RCT',name:'LADIES / DIVA',year:'2019',journal:'Lancet Gastroenterol Hepatol',
+   pico:'Primary anastomosis (± defunctioning stoma) vs Hartmann’s procedure for perforated diverticulitis (Hinchey III/IV).',
+   find:['Higher stoma-reversal rate with primary anastomosis.','Fewer serious complications at reversal.','Supported primary anastomosis in selected haemodynamically stable patients.'],
+   crit:['Sicker/unstable patients under-represented.','Surgeon judgement drives suitability.','Smaller than definitive powering.'],
+   bottom:'Primary anastomosis is preferable to Hartmann’s in selected perforated diverticulitis.'},
+  {spec:'emergency',type:'rct',loe:'RCT',name:'CHOCOLATE',year:'2018',journal:'BMJ',
+   pico:'Laparoscopic cholecystectomy vs percutaneous gallbladder drainage in high-risk acute cholecystitis.',
+   find:['Fewer major complications with cholecystectomy.','Fewer reinterventions and shorter recovery.','Lower recurrent biliary events.'],
+   crit:['"High-risk" definition (APACHE II) selects a specific group.','Requires anaesthetic/surgical capacity.','Very frail extremes may still favour drainage.'],
+   bottom:'Even in high-risk patients, cholecystectomy beats drainage for acute cholecystitis.'},
+  {spec:'emergency',type:'rct',loe:'RCT',name:'Villanueva (restrictive transfusion)',year:'2013',journal:'N Engl J Med',
+   pico:'Restrictive (Hb <7 g/dL) vs liberal transfusion strategy in acute upper-GI bleeding.',
+   find:['Restrictive strategy improved survival.','Less rebleeding and fewer adverse events.','Lower transfusion requirements.'],
+   crit:['Excluded massive exsanguinating bleeds and acute coronary syndrome.','Single-centre design.','Individualise in cardiovascular disease.'],
+   bottom:'Transfuse restrictively (Hb <7) in acute upper-GI bleeding.'},
+  {spec:'emergency',type:'rct',loe:'RCT',name:'Gastrografin for adhesive SBO',year:'meta-analysis',journal:'Br J Surg / Cochrane',
+   pico:'Water-soluble contrast (Gastrografin) challenge in adhesive small-bowel obstruction.',
+   find:['Both diagnostic (predicts resolution) and therapeutic.','Reduces need for surgery and shortens hospital stay.','Contrast reaching colon within ~24 h predicts non-operative success.'],
+   crit:['Not for strangulation/peritonitis - those need surgery.','Protocol timing varies.','Adjunct to, not replacement for, clinical judgement.'],
+   bottom:'A Gastrografin challenge safely triages adhesive SBO and cuts operations.'},
+  {spec:'emergency',type:'rct',loe:'RCT',name:'EPOCH',year:'2019',journal:'Lancet',
+   pico:'Stepped-wedge implementation of a care-quality bundle for emergency laparotomy.',
+   find:['A pathway/bundle alone did not reduce 90-day mortality.','Highlighted the difficulty of implementation at scale.','Reinforced that structure needs genuine process change.'],
+   crit:['Implementation fidelity varied widely.','Short adoption window.','Does not negate individual bundle elements’ value.'],
+   bottom:'A care bundle for emergency laparotomy did not, by itself, cut mortality.'},
+
+  /* ---------------- TRAUMA ---------------- */
+  {spec:'trauma',type:'rct',loe:'RCT',name:'CRASH-2',year:'2010',journal:'Lancet',
+   pico:'Tranexamic acid vs placebo in trauma patients with, or at risk of, significant haemorrhage.',
+   find:['Reduced all-cause mortality and death from bleeding.','Greatest benefit when given within 1 hour; benefit up to 3 hours.','Cheap, widely deployable intervention.'],
+   crit:['Harm signal if given after 3 hours.','Majority of sites were lower-resource settings.','Mechanism/benefit in high-resource trauma systems debated.'],
+   bottom:'Give TXA early (<3 h) in significant trauma haemorrhage.'},
+  {spec:'trauma',type:'rct',loe:'RCT',name:'PROPPR',year:'2015',journal:'JAMA',
+   pico:'1:1:1 vs 1:1:2 plasma:platelet:red-cell ratio in massive transfusion.',
+   find:['No difference in 24-hour or 30-day mortality.','1:1:1 achieved haemostasis more often and reduced exsanguination deaths.','Supports balanced resuscitation in massive haemorrhage.'],
+   crit:['Underpowered for the mortality endpoint.','Product wastage and logistics with 1:1:1.','Applies to major-trauma-centre settings.'],
+   bottom:'Balanced 1:1:1 improves haemostasis and reduces bleeding deaths.'},
+  {spec:'trauma',type:'rct',loe:'RCT',name:'UK-REBOA',year:'2023',journal:'JAMA',
+   pico:'REBOA + standard care vs standard care alone in exsanguinating torso trauma.',
+   find:['No survival benefit from adding REBOA.','Signal towards higher mortality in the REBOA arm.','Tempered enthusiasm for routine emergency-department REBOA.'],
+   crit:['Time-to-deployment and operator experience varied.','Highly selected, sickest patients.','Does not exclude benefit in specific niches/systems.'],
+   bottom:'Routine REBOA in this setting showed no benefit and possible harm.'},
+
+  {spec:'trauma',type:'rct',loe:'RCT',name:'CRASH-3',year:'2019',journal:'Lancet',
+   pico:'Tranexamic acid vs placebo in traumatic brain injury.',
+   find:['Reduced head-injury-related death in mild-to-moderate TBI.','No clear benefit in severe TBI (fixed pupils / GCS 3).','Early treatment matters, as in CRASH-2.'],
+   crit:['No benefit at the severe end.','Timing-dependent effect.','Heterogeneous injury patterns.'],
+   bottom:'Give early TXA in mild-moderate TBI; little to gain once injury is devastating.'},
+  {spec:'trauma',type:'rct',loe:'RCT',name:'PAMPer',year:'2018',journal:'N Engl J Med',
+   pico:'Prehospital thawed plasma vs standard care in trauma patients at risk of haemorrhagic shock (air medical).',
+   find:['Reduced 30-day mortality with prehospital plasma.','Supported early empiric plasma in prolonged transport.','Consistent with balanced-resuscitation principles.'],
+   crit:['Air-medical, longer-transport setting; urban ground (COMBAT) showed no benefit.','Logistics of carrying plasma.','System-dependent applicability.'],
+   bottom:'Prehospital plasma helps when transport is long - less so in short urban transfers.'},
+  {spec:'trauma',type:'rct',loe:'RCT',name:'STAAMP',year:'2020',journal:'JAMA Surgery',
+   pico:'Prehospital tranexamic acid vs placebo in trauma at risk of haemorrhage.',
+   find:['Trend to lower mortality overall.','Significant benefit in shock and early-treatment subgroups.','Reinforced giving TXA as early as possible.'],
+   crit:['Primary endpoint not significant overall.','Benefit concentrated in subgroups.','Dosing regimens varied.'],
+   bottom:'Prehospital TXA most helps the shocked, early-treated trauma patient.'},
+  {spec:'trauma',type:'rct',loe:'RCT',name:'CRYOSTAT-2',year:'2023',journal:'JAMA',
+   pico:'Empiric early cryoprecipitate (fibrinogen) vs standard major-haemorrhage protocol in trauma.',
+   find:['No overall 28-day mortality benefit from empiric cryoprecipitate.','Possible signal of harm in blunt trauma subgroup.','Argued against routine early empiric fibrinogen.'],
+   crit:['Timing of administration varied.','Fibrinogen assays not used to guide.','Subgroup findings hypothesis-generating.'],
+   bottom:'Empiric early cryoprecipitate did not improve trauma survival.'},
+
+  /* ---------------- VASCULAR ---------------- */
+  {spec:'vascular',type:'rct',loe:'RCT',name:'EVAR-1 & EVAR-2',year:'2016 (long-term)',journal:'Lancet / N Engl J Med',
+   pico:'Endovascular vs open (EVAR-1) or vs no repair in unfit patients (EVAR-2) for elective AAA.',
+   find:['EVAR gave an early perioperative mortality advantage.','That early benefit was lost over time due to late ruptures and reinterventions.','EVAR-2: no benefit over conservative management in patients unfit for open repair.'],
+   crit:['Older-generation devices and surveillance protocols.','Lifelong surveillance burden and reintervention rate.','Anatomical suitability constrains generalisability.'],
+   bottom:'EVAR wins early; durability and surveillance costs favour open in fit, long-lived patients.'},
+  {spec:'vascular',type:'rct',loe:'RCT',name:'IMPROVE',year:'2017',journal:'Eur Heart J / BMJ',
+   pico:'Endovascular-first strategy vs open repair for ruptured AAA.',
+   find:['No significant 30-day or 1-year mortality difference.','Better quality of life and lower cost with endovascular strategy.','Faster discharge; possible later survival advantage in some analyses.'],
+   crit:['Intention-to-treat dilution (not all received EVAR).','Requires 24/7 endovascular capability and protocols.','Anatomical eligibility for rupture EVAR varies.'],
+   bottom:'An endovascular-first strategy for ruptured AAA is at least equivalent and cheaper.'},
+  {spec:'vascular',type:'rct',loe:'RCT',name:'CREST',year:'2010',journal:'N Engl J Med',
+   pico:'Carotid artery stenting vs endarterectomy for carotid stenosis.',
+   find:['Similar composite of stroke, MI and death.','More periprocedural stroke with stenting; more MI with endarterectomy.','Outcome interacts with age - younger favour stenting, older favour CEA.'],
+   crit:['Operator experience influences stenting outcomes.','Periprocedural stroke arguably weighs more than periprocedural MI.','Medical therapy has since improved, shifting thresholds.'],
+   bottom:'CEA vs stenting is broadly equivalent but age- and event-type dependent.'},
+  {spec:'vascular',type:'rct',loe:'RCT',name:'BEST-CLI vs BASIL-2',year:'2022–23',journal:'N Engl J Med / Lancet',
+   pico:'Surgical bypass vs endovascular-first for chronic limb-threatening ischaemia.',
+   find:['BEST-CLI: bypass superior when an adequate single-segment great saphenous vein is available.','BASIL-2: endovascular-first had fewer major adverse limb events / death in its population.','Together they stress conduit quality and patient selection.'],
+   crit:['Different populations and endpoints make direct comparison hard.','Anatomy and vein availability drive the "right" answer.','Highlights need for individualised, multidisciplinary decisions.'],
+   bottom:'Good vein → bypass; otherwise endovascular-first - selection is everything.'},
+
+  {spec:'vascular',type:'rct',loe:'RCT',name:'DREAM',year:'2004 · long-term 2010',journal:'N Engl J Med',
+   pico:'Endovascular vs open repair for elective abdominal aortic aneurysm (Dutch).',
+   find:['Early perioperative survival advantage with EVAR.','Advantage lost over longer follow-up (reinterventions).','Concordant with the EVAR-1 findings.'],
+   crit:['Older devices.','Surveillance burden.','Anatomical eligibility.'],
+   bottom:'EVAR wins early; the benefit erodes over time - mirrors EVAR-1.'},
+  {spec:'vascular',type:'rct',loe:'RCT',name:'UKSAT / ADAM',year:'1998 · 2002',journal:'Lancet / N Engl J Med',
+   pico:'Early surgery vs surveillance for small abdominal aortic aneurysms (4.0–5.5 cm).',
+   find:['No survival benefit from early repair of small AAAs.','Surveillance is safe until the 5.5 cm threshold.','Defined the operative size threshold still used today.'],
+   crit:['Pre-EVAR-era open repair.','Faster-growing/female aneurysms may need individualised thresholds.','Long surveillance adherence needed.'],
+   bottom:'Watch small AAAs - repair around 5.5 cm, not before.'},
+  {spec:'vascular',type:'rct',loe:'RCT',name:'NASCET / ECST',year:'1991',journal:'N Engl J Med / Lancet',
+   pico:'Carotid endarterectomy vs medical therapy for symptomatic carotid stenosis.',
+   find:['Large stroke reduction with CEA for severe (70–99%) symptomatic stenosis.','Moderate (50–69%) stenosis derives smaller benefit.','Benefit greatest when surgery is early after the event.'],
+   crit:['Pre-modern medical therapy (statins, antiplatelets).','Operator stroke/death rate must be low.','Near-occlusion is a distinct group.'],
+   bottom:'CEA strongly benefits severe symptomatic carotid stenosis, best done early.'},
+  {spec:'vascular',type:'rct',loe:'RCT',name:'ACAS / ACST-1',year:'1995 · 2004',journal:'JAMA / Lancet',
+   pico:'Carotid endarterectomy vs medical therapy for asymptomatic significant stenosis.',
+   find:['Modest absolute stroke-risk reduction with CEA.','Benefit only if perioperative risk is low and life expectancy adequate.','Larger relative benefit in men.'],
+   crit:['Modern medical therapy narrows the benefit.','Number-needed-to-treat is high.','Careful patient selection essential.'],
+   bottom:'CEA offers a modest benefit in asymptomatic stenosis - only with low surgical risk.'},
+  {spec:'vascular',type:'rct',loe:'RCT',name:'ACST-2',year:'2021',journal:'Lancet',
+   pico:'Carotid artery stenting vs endarterectomy in asymptomatic carotid stenosis.',
+   find:['Similar rates of serious periprocedural events and long-term stroke.','Both are reasonable in appropriately selected patients.','Confirmed stenting as an alternative to CEA.'],
+   crit:['Assumes suitable anatomy and operator expertise.','Best medical therapy comparator (CREST-2) still awaited.','Modest event rates overall.'],
+   bottom:'Stenting and CEA are broadly equivalent for asymptomatic stenosis.'},
+
+  /* ---------------- ENDOCRINE ---------------- */
+  {spec:'endocrine',type:'guide',loe:'Cohort/Guideline',name:'Lobectomy vs total thyroidectomy (1–4 cm DTC)',year:'2015 ATA',journal:'Thyroid',
+   pico:'Extent of surgery for 1–4 cm differentiated thyroid cancer without high-risk features.',
+   find:['Large observational data show equivalent survival for lobectomy vs total in low-risk 1–4 cm tumours.','2015 ATA guidelines endorsed lobectomy as an option.','Lower rates of hypoparathyroidism and recurrent laryngeal nerve injury.'],
+   crit:['Evidence base is observational - no large RCT.','Lobectomy limits radioiodine and thyroglobulin surveillance.','Completion thyroidectomy needed if high-risk pathology emerges.'],
+   bottom:'Lobectomy is acceptable for selected low-risk 1–4 cm DTC - reduced morbidity.'},
+  {spec:'endocrine',type:'guide',loe:'Debated',name:'Prophylactic central neck dissection (PTC)',year:'ongoing',journal:'Multiple',
+   pico:'Routine prophylactic central compartment dissection in clinically node-negative papillary thyroid cancer.',
+   find:['May improve locoregional control and staging accuracy.','Can guide radioiodine decisions.','Practice varies widely by region and unit.'],
+   crit:['No adequately powered RCT demonstrating survival benefit.','Increases hypoparathyroidism and nerve injury risk.','Benefit likely confined to selected higher-risk tumours.'],
+   bottom:'Not routinely justified in cN0 PTC - reserve for selected cases.'},
+
+  {spec:'endocrine',type:'guide',loe:'Prospective cohort',name:'Active surveillance of papillary microcarcinoma',year:'Kuma/Ito cohorts',journal:'Thyroid / World J Surg',
+   pico:'Observation vs immediate surgery for low-risk papillary thyroid microcarcinoma (≤1 cm, cN0).',
+   find:['Low rates of size growth and new nodal metastases over years.','Surgery can be safely deferred in selected low-risk patients.','No survival disadvantage in observed cohorts.'],
+   crit:['Observational, mostly single high-volume centres (Japan).','Requires reliable ultrasound follow-up and patient buy-in.','Young age / progression signs favour surgery.'],
+   bottom:'Active surveillance is a legitimate option for low-risk papillary microcarcinoma.'},
+  {spec:'endocrine',type:'rct',loe:'RCT',name:'ESTIMABL2 / HiLo',year:'2012 · 2022',journal:'N Engl J Med / Lancet',
+   pico:'Low-dose vs high-dose radioiodine - and no-RAI vs RAI - in low-risk differentiated thyroid cancer.',
+   find:['Low-dose ablation (1.1 GBq) as effective as high-dose.','Omitting radioiodine was non-inferior in low-risk disease (ESTIMABL2).','Less radiation exposure and shorter admission.'],
+   crit:['Applies to low-risk disease only.','Longer-term recurrence surveillance ongoing.','Requires accurate risk stratification.'],
+   bottom:'In low-risk thyroid cancer, use low-dose RAI - or omit it altogether.'},
+  {spec:'endocrine',type:'guide',loe:'Guideline / cohort',name:'MEN2 prophylactic thyroidectomy',year:'ATA guidance',journal:'Thyroid',
+   pico:'RET mutation-guided timing of prophylactic thyroidectomy in multiple endocrine neoplasia type 2.',
+   find:['Risk-stratified timing by specific RET codon prevents/cures medullary thyroid cancer.','Highest-risk mutations warrant surgery in infancy.','Genotype directs extent and timing.'],
+   crit:['No RCT - genotype-phenotype cohort evidence.','Requires paediatric endocrine-surgical expertise.','Parathyroid preservation is technically demanding.'],
+   bottom:'RET genotype dictates when to remove the thyroid prophylactically in MEN2.'},
+  {spec:'endocrine',type:'rct',loe:'RCT / meta',name:'Focused parathyroidectomy',year:'multiple',journal:'Ann Surg / JAMA Surg',
+   pico:'Minimally invasive/focused vs bilateral neck exploration for primary hyperparathyroidism.',
+   find:['With accurate localisation + intra-operative PTH, cure rates match bilateral exploration.','Less operative time and morbidity.','Standard for well-localised single-gland disease.'],
+   crit:['Depends on quality localisation (sestamibi/US/4D-CT) and IOPTH.','Multigland disease needs exploration.','Missed second adenoma risk.'],
+   bottom:'Focused parathyroidectomy equals exploration when disease is well localised.'},
+  {spec:'endocrine',type:'rct',loe:'RCT / meta',name:'Intra-operative nerve monitoring',year:'multiple',journal:'Surgery / BJS',
+   pico:'Intra-operative recurrent laryngeal nerve monitoring vs visualisation alone in thyroid surgery.',
+   find:['Aids nerve identification and prognostication (loss of signal).','Reduces transient vocal-cord palsy in some analyses.','Useful in reoperative/high-risk cases.'],
+   crit:['No consistent reduction in permanent palsy.','Adds cost/setup.','Visual identification remains the gold standard.'],
+   bottom:'Nerve monitoring aids identification but hasn’t clearly cut permanent palsy.'},
+
+  /* ---------------- MELANOMA / SST ---------------- */
+  {spec:'melanoma',type:'rct',loe:'RCT',name:'MSLT-II',year:'2017',journal:'N Engl J Med',
+   pico:'Completion lymph node dissection vs nodal ultrasound surveillance after a positive sentinel node in melanoma.',
+   find:['No melanoma-specific survival benefit from immediate completion dissection.','Better regional disease control / staging but not survival.','Markedly more lymphoedema with completion dissection.'],
+   crit:['Lower-burden sentinel-node disease over-represented.','Requires reliable nodal ultrasound surveillance programme.','Practice-changing in the modern adjuvant-therapy era.'],
+   bottom:'Nodal ultrasound surveillance replaces routine completion dissection for +SLN.'},
+  {spec:'melanoma',type:'rct',loe:'RCT',name:'MSLT-I',year:'2014',journal:'N Engl J Med',
+   pico:'Sentinel node biopsy + immediate lymphadenectomy of positive nodes vs observation, in intermediate-thickness melanoma.',
+   find:['SLNB provides powerful prognostic/staging information.','No overall melanoma-specific survival benefit across the whole cohort.','Suggested benefit in the node-positive intermediate-thickness subgroup (debated).'],
+   crit:['Subgroup survival claims statistically contentious.','Superseded in part by MSLT-II and effective adjuvant systemic therapy.','Value now largely staging + trial/therapy eligibility.'],
+   bottom:'SLNB stays essential for staging and treatment selection, not as therapy itself.'},
+  {spec:'melanoma',type:'rct',loe:'RCT',name:'DeCOG-SLT',year:'2016',journal:'Lancet Oncol',
+   pico:'Completion dissection vs observation after positive sentinel node (German trial).',
+   find:['No survival benefit from completion lymphadenectomy.','Independently corroborated MSLT-II.','Reinforced surveillance-first nodal management.'],
+   crit:['Underpowered; predominantly low-burden nodal disease.','Shorter follow-up than MSLT-II.','Same modern-adjuvant caveat.'],
+   bottom:'Second high-quality trial confirming observation over completion dissection.'},
+  {spec:'melanoma',type:'rct',loe:'RCT',name:'SWOG S1801',year:'2023',journal:'N Engl J Med',
+   pico:'Neoadjuvant + adjuvant pembrolizumab vs adjuvant-only pembrolizumab in resectable stage III–IV melanoma (same total drug, different sequence).',
+   find:['Markedly improved event-free survival by giving some immunotherapy before surgery.','Benefit from sequencing alone - identical total drug exposure.','Reframes the timing of systemic therapy around surgery.'],
+   crit:['Requires multidisciplinary coordination and delays definitive surgery.','Risk of progression in non-responders during neoadjuvant window.','Optimal number of neoadjuvant cycles still being refined.'],
+   bottom:'For resectable macroscopic melanoma, give immunotherapy before surgery, not just after.'},
+  {spec:'melanoma',type:'rct',loe:'RCT',name:'NADINA',year:'2024',journal:'N Engl J Med',
+   pico:'Neoadjuvant ipilimumab + nivolumab (2 cycles) then response-driven surgery/adjuvant vs standard adjuvant nivolumab in macroscopic stage III melanoma.',
+   find:['Large event-free survival advantage for the neoadjuvant combination.','Major pathological responders could de-escalate adjuvant therapy.','Cemented neoadjuvant immunotherapy as a new standard in Europe/Australia.'],
+   crit:['Combination ipi/nivo toxicity is higher than single-agent PD-1.','Response-adapted design needs reliable pathology and pathways.','Longer-term overall-survival data still maturing.'],
+   bottom:'Neoadjuvant ipi/nivo with response-adapted management outperforms adjuvant-only.'},
+  {spec:'melanoma',type:'rct',loe:'RCT',name:'CheckMate 238',year:'2017',journal:'N Engl J Med',
+   pico:'Adjuvant nivolumab vs ipilimumab in resected stage IIIB–C / IV melanoma.',
+   find:['Superior recurrence-free survival with nivolumab.','Substantially less high-grade toxicity than ipilimumab.','Established adjuvant anti-PD-1 as standard of care.'],
+   crit:['Comparator was ipilimumab, not placebo.','Overall-survival difference less clear on longer follow-up.','Immune-related adverse events still meaningful.'],
+   bottom:'Adjuvant anti-PD-1 is standard after resection of high-risk nodal melanoma.'},
+  {spec:'melanoma',type:'rct',loe:'RCT',name:'KEYNOTE-716',year:'2022',journal:'Lancet',
+   pico:'Adjuvant pembrolizumab vs placebo in resected high-risk node-negative (stage IIB / IIC) melanoma.',
+   find:['Improved recurrence-free and distant-metastasis-free survival.','Extended adjuvant immunotherapy to high-risk stage II disease.','Shifted the threshold for offering systemic therapy earlier.'],
+   crit:['Node-negative population raises over-treatment concerns.','RFS/DMFS endpoints, not overall survival.','Immune toxicity in an otherwise lower-risk group; selection matters.'],
+   bottom:'Adjuvant pembrolizumab is an option for high-risk stage IIB/IIC melanoma.'},
+  {spec:'melanoma',type:'rct',loe:'RCT',name:'Excision margins (WHO / Intergroup / MelMarT)',year:'1988–ongoing',journal:'N Engl J Med / Lancet',
+   pico:'Narrow vs wide excision margins for primary cutaneous melanoma.',
+   find:['Narrow margins (1–2 cm) are as safe as wider excision for survival.','Established margin recommendations scaled to Breslow thickness.','Reduced morbidity and need for grafting/flaps.'],
+   crit:['Trials generally underpowered for melanoma-specific survival.','The 1 cm vs 2 cm question for intermediate-thickness remains open (MelMarT-II ongoing).','Local recurrence differences are small and thickness-dependent.'],
+   bottom:'Thickness-based narrow margins are standard; 1 vs 2 cm still being resolved.'},
+
+  {spec:'melanoma',type:'rct',loe:'RCT',name:'CheckMate 238',year:'2017',journal:'N Engl J Med',
+   pico:'Adjuvant nivolumab vs ipilimumab in resected stage IIIB–C / IV melanoma.',
+   find:['Superior recurrence-free survival with nivolumab.','Substantially less toxicity than ipilimumab.','Established adjuvant anti-PD-1.'],
+   crit:['Comparator ipilimumab, not placebo.','OS difference less clear long-term.','Immune-related toxicity remains.'],
+   bottom:'Adjuvant anti-PD-1 is standard after resection of high-risk nodal melanoma.'},
+  {spec:'melanoma',type:'rct',loe:'RCT',name:'COMBI-AD',year:'2017',journal:'N Engl J Med',
+   pico:'Adjuvant dabrafenib + trametinib vs placebo in resected stage III BRAF V600-mutant melanoma.',
+   find:['Improved relapse-free and overall survival.','Established targeted adjuvant therapy for BRAF-mutant disease.','Benefit sustained on long-term follow-up.'],
+   crit:['BRAF V600 mutation required.','Pyrexia and other class toxicities.','Sequencing vs immunotherapy still individualised.'],
+   bottom:'For BRAF-mutant resected stage III melanoma, adjuvant dab+tram is an option.'},
+  {spec:'melanoma',type:'rct',loe:'RCT',name:'CheckMate 067',year:'2015 · long-term',journal:'N Engl J Med',
+   pico:'Nivolumab + ipilimumab vs nivolumab vs ipilimumab in advanced melanoma.',
+   find:['Combination gave the best long-term overall survival (~50% at 6.5 years).','Durable responses off treatment.','Reframed advanced-melanoma prognosis.'],
+   crit:['High-grade immune toxicity with the combination (~ half of patients).','Advanced/metastatic setting, not surgical.','Optimal single-agent vs combination selection ongoing.'],
+   bottom:'Combination checkpoint blockade transformed survival in advanced melanoma.'},
+
+  /* ---------------- SARCOMA / SOFT TISSUE ---------------- */
+  {spec:'sarcoma',type:'rct',loe:'RCT',name:'STRASS (EORTC-62092)',year:'2020',journal:'Lancet Oncol',
+   pico:'Preoperative radiotherapy + surgery vs surgery alone for primary retroperitoneal sarcoma.',
+   find:['No improvement in abdominal recurrence-free survival overall.','Pre-specified subgroups (e.g. low-grade / liposarcoma) showed a possible signal.','Refocused RT use toward selected histologies rather than routine.'],
+   crit:['Heterogeneous histologies dilute any overall effect.','Retroperitoneal RT is technically demanding and toxic.','STRASS2 (neoadjuvant chemotherapy) is testing a different strategy.'],
+   bottom:'Routine preop RT is not justified for all retroperitoneal sarcoma - histology-guided.'},
+  {spec:'sarcoma',type:'guide',loe:'Pooled analysis',name:'STREXIT (STRASS pooled)',year:'2023',journal:'Ann Surg',
+   pico:'STRASS trial patients pooled with propensity-matched off-trial patients (STREXIT) to test preoperative radiotherapy in primary retroperitoneal sarcoma.',
+   find:['Preoperative radiotherapy was linked to better abdominal recurrence-free survival in liposarcoma (HR 0.61).','Benefit is concentrated in well-differentiated and low-grade dedifferentiated liposarcoma.','A later propensity-matched TARPSWG study supported local control benefit in well-differentiated liposarcoma.'],
+   crit:['Part of the comparison is retrospective and non-randomised, so it generates hypotheses only.','The randomised STRASS result was negative overall.','Radiotherapy adds toxicity and needs careful case selection.'],
+   bottom:'Consider preoperative radiotherapy for retroperitoneal liposarcoma; not for other histologies.'},
+  {spec:'sarcoma',type:'guide',loe:'Consensus',name:'TARPSWG primary RPS consensus',year:'2021',journal:'Ann Surg Oncol',
+   pico:'Updated expert consensus on managing primary retroperitoneal sarcoma from the Transatlantic Australasian RPS Working Group.',
+   find:['Built from high-volume sarcoma centre experience plus the published evidence.','Discusses STRASS and abdominal recurrence-free survival as the study endpoint.','Advises considering high-grade dedifferentiated liposarcoma and leiomyosarcoma for STRASS2.'],
+   crit:['Consensus statements, not randomised evidence.','Experts disagreed on strict criteria for unresectability; a Delphi process was started.','Companion consensus papers cover locally recurrent and metastatic disease.'],
+   bottom:'The working reference for planning surgery and perioperative therapy in primary RPS.'},
+  {spec:'sarcoma',type:'guide',loe:'Multi-institutional series',name:'RPS patterns of recurrence (1007 patients)',year:'2016',journal:'Ann Surg',
+   pico:'Recurrence pattern after resection of primary retroperitoneal sarcoma, by histology, in 1007 patients from the RPS working group.',
+   find:['Pattern of failure differs by histology.','Local recurrence dominates in well-differentiated liposarcoma; distant spread dominates in leiomyosarcoma.','Supports histology-specific planning of surgery and systemic therapy.'],
+   crit:['Retrospective series from specialist centres.','Selection bias towards patients who reached resection.','Pre-dates STRASS and current neoadjuvant trials.'],
+   bottom:'Histology decides how RPS fails, so it should decide how it is treated.'},
+
+  /* ---------------- HERNIA ---------------- */
+  {spec:'hernia',type:'rct',loe:'RCT',name:'Fitzgibbons - watchful waiting',year:'2006 · long-term 2013',journal:'JAMA / Ann Surg',
+   pico:'Watchful waiting vs Lichtenstein repair for minimally symptomatic inguinal hernia in men.',
+   find:['Watchful waiting is safe - acute incarceration is rare.','No increase in operative complications for those who later cross over.','Reasonable to defer surgery in minimally symptomatic hernias.'],
+   crit:['The large majority eventually cross over to surgery (pain/progression) over years.','Applies to men; less evidence in women (higher femoral risk).','Requires patient reliability and access if symptoms change.'],
+   bottom:'Watchful waiting is safe but most minimally symptomatic hernias reach surgery eventually.'},
+  {spec:'hernia',type:'rct',loe:'RCT',name:'Lap vs open (Neumayer VA)',year:'2004',journal:'N Engl J Med',
+   pico:'Laparoscopic vs open (Lichtenstein) inguinal hernia repair.',
+   find:['Open repair had lower recurrence in this trial, especially for primary hernias.','Laparoscopic repair gave less early pain and faster return to activity.','Recurrence with laparoscopy improved sharply with surgeon experience.'],
+   crit:['Strong learning-curve effect; experienced laparoscopic units do better.','Mesh, fixation and technique have evolved substantially since.','Recurrent and bilateral hernias favour laparoscopic approaches.'],
+   bottom:'Both are valid; laparoscopic recovery benefits depend on surgeon volume.'},
+
+  {spec:'hernia',type:'rct',loe:'Meta-analysis',name:'EU Hernia Trialists (mesh)',year:'2000–02',journal:'Ann Surg / Cochrane',
+   pico:'Mesh vs non-mesh (sutured) repair for inguinal hernia.',
+   find:['Mesh repair roughly halved recurrence.','Faster return to activity.','Established tension-free mesh as standard.'],
+   crit:['Chronic mesh-related groin pain in a minority.','Pooled heterogeneous techniques.','Mesh-averse contexts differ.'],
+   bottom:'Mesh repair is standard - it halves recurrence vs sutured repair.'},
+  {spec:'hernia',type:'rct',loe:'RCT',name:'MRC laparoscopic groin hernia',year:'1999',journal:'Lancet',
+   pico:'Laparoscopic vs open mesh repair of groin hernia.',
+   find:['Less early pain and faster recovery with laparoscopy.','Particular advantage for bilateral and recurrent hernias.','Comparable recurrence in experienced hands.'],
+   crit:['Rare but serious visceral/vascular injury.','Steeper learning curve.','General anaesthesia required.'],
+   bottom:'Laparoscopic repair suits bilateral/recurrent hernias and speeds recovery.'},
+  {spec:'hernia',type:'rct',loe:'RCT',name:'LEVEL',year:'2010',journal:'Ann Surg',
+   pico:'Laparoscopic vs open repair of incisional/ventral hernia.',
+   find:['Fewer surgical-site infections with laparoscopy.','Similar recurrence rates.','Shorter hospital stay.'],
+   crit:['Higher rate of intra-operative enterotomy risk.','Mesh-fixation pain.','Defect-size dependent.'],
+   bottom:'Laparoscopic incisional-hernia repair lowers wound infection at similar recurrence.'},
+  {spec:'hernia',type:'rct',loe:'RCT',name:'STITCH',year:'2015',journal:'Lancet',
+   pico:'Small-bites vs large-bites suture technique for elective midline laparotomy closure.',
+   find:['Small-bites closure roughly halved incisional hernia at 1 year.','Same suture-length-to-wound-length principle.','No increase in wound complications.'],
+   crit:['Requires technique discipline and time.','Elective midline setting.','Suture type standardised.'],
+   bottom:'Close the midline with small bites to halve incisional hernia.'},
+  {spec:'hernia',type:'rct',loe:'RCT',name:'PRIMA',year:'2017',journal:'Lancet',
+   pico:'Prophylactic mesh reinforcement at midline closure in high-risk patients (AAA / obesity).',
+   find:['Prophylactic mesh reduced incisional hernia incidence.','Benefit in defined high-risk groups.','Acceptable added complication profile.'],
+   crit:['Mesh-related seroma/infection risk.','High-risk selection needed to justify.','Longer-term data still accruing.'],
+   bottom:'Prophylactic mesh cuts incisional hernia in high-risk abdominal closures.'},
+
+  /* ---------------- SEPSIS ---------------- */
+  {spec:'sepsis',type:'rct',loe:'RCT',name:'ARISE / ProCESS / ProMISe',year:'2014–15',journal:'N Engl J Med',
+   pico:'Protocolised early goal-directed therapy vs usual care in septic shock.',
+   find:['No mortality benefit from strict EGDT protocols over good usual care.','Central-line/ScvO2-driven bundles were not superior.','ARISE was the major ANZ contribution.'],
+   crit:['"Usual care" had already improved (early antibiotics, fluids).','Enrolled relatively early/less-sick shock in some sites.','Does not diminish early recognition, cultures and antibiotics.'],
+   bottom:'Early recognition and antibiotics matter - rigid EGDT protocols do not.'},
+  {spec:'sepsis',type:'rct',loe:'RCT',name:'STOP-IT',year:'2015',journal:'N Engl J Med',
+   pico:'Short (~4-day) vs longer antibiotic course after source control in complicated intra-abdominal infection.',
+   find:['Fixed short course non-inferior once source control achieved.','Similar surgical-site infection, recurrence and death.','Supports antibiotic stewardship in surgical infection.'],
+   crit:['Requires genuinely adequate source control.','Excludes inadequately drained/ongoing contamination.','Immunocompromised and unusual organisms under-represented.'],
+   bottom:'After good source control, ~4 days of antibiotics is enough.'},
+
+  {spec:'sepsis',type:'rct',loe:'RCT',name:'ADRENAL',year:'2018',journal:'N Engl J Med',
+   pico:'Hydrocortisone infusion vs placebo in ventilated septic shock (ANZ).',
+   find:['Faster resolution of shock and quicker ICU discharge.','No difference in 90-day mortality.','Large, pragmatic trial.'],
+   crit:['Neutral for the mortality endpoint.','Contrasts with APROCCHSS.','Hydrocortisone alone (no fludrocortisone).'],
+   bottom:'Hydrocortisone speeds shock reversal but did not change mortality.'},
+  {spec:'sepsis',type:'rct',loe:'RCT',name:'APROCCHSS',year:'2018',journal:'N Engl J Med',
+   pico:'Hydrocortisone + fludrocortisone vs placebo in septic shock.',
+   find:['Lower 90-day mortality with combined steroids.','Supports steroids in vasopressor-dependent shock.','Fuels the ongoing steroid debate with ADRENAL.'],
+   crit:['Different population/severity vs ADRENAL.','Added fludrocortisone as a variable.','Hyperglycaemia and other steroid effects.'],
+   bottom:'Combined steroids reduced mortality - the counterpoint to ADRENAL.'},
+  {spec:'sepsis',type:'rct',loe:'RCT',name:'CLASSIC',year:'2022',journal:'N Engl J Med',
+   pico:'Restrictive vs standard intravenous fluid therapy in septic shock.',
+   find:['No difference in 90-day mortality.','Restrictive fluid strategy is safe.','Challenged reflexive large-volume resuscitation.'],
+   crit:['Both arms fairly conservative in practice.','Timing after initial resuscitation.','Fluid "restriction" defined by protocol.'],
+   bottom:'After initial resuscitation, restrictive fluids are safe in septic shock.'},
+  {spec:'sepsis',type:'rct',loe:'RCT',name:'SMART / PLUS / BaSICS',year:'2018–22',journal:'N Engl J Med',
+   pico:'Balanced crystalloids vs 0.9% saline in critically ill / ICU patients.',
+   find:['SMART suggested fewer major adverse kidney events with balanced fluids.','PLUS and BaSICS were broadly neutral for mortality.','Shifted many units toward balanced solutions.'],
+   crit:['Inconsistent signals across trials.','Effect size small if present.','Population and chloride-load dependent.'],
+   bottom:'Balanced crystalloids are reasonable-to-preferred; the mortality effect is small.'},
+  {spec:'sepsis',type:'rct',loe:'RCT',name:'Procalcitonin-guided therapy',year:'2016',journal:'Lancet Infect Dis',
+   pico:'Procalcitonin-guided antibiotic cessation vs standard care in critically ill infection.',
+   find:['Shortened antibiotic duration.','Reduced antibiotic exposure without worse outcomes.','Supported stewardship.'],
+   crit:['Protocol adherence variable.','Not a substitute for source control/clinical judgement.','Assay availability/cost.'],
+   bottom:'Procalcitonin can safely shorten antibiotic courses in critical illness.'},
+
+  /* ---------------- SMALL BOWEL ---------------- */
+  {spec:'smallbowel',type:'rct',loe:'RCT',name:'LIR!C',year:'2017',journal:'Lancet Gastro Hep',
+   pico:'Laparoscopic ileocaecal resection vs infliximab for limited, non-stricturing ileocaecal Crohn’s disease.',
+   find:['Comparable quality of life at 12 months between surgery and biologics.','Surgery is a reasonable first-line option, not just a last resort.','Durable outcomes on longer follow-up favouring earlier surgery in some.'],
+   crit:['Limited to short-segment ileocaecal disease.','Pre-dates newer biologic classes.','Patient preference and disease behaviour drive selection.'],
+   bottom:'Early surgery is a legitimate first-line choice in limited ileocaecal Crohn’s.'},
+
+  {spec:'smallbowel',type:'rct',loe:'RCT',name:'PROFILE',year:'2024',journal:'Lancet',
+   pico:'Top-down (early combined immunosuppression) vs accelerated step-up therapy in newly diagnosed Crohn’s disease.',
+   find:['Top-down therapy achieved better disease control and fewer flares.','Less need for surgery/hospitalisation.','Supported early effective therapy in high-risk Crohn’s.'],
+   crit:['Earlier biologic exposure/cost.','Biomarker-based patient selection evolving.','Not all phenotypes need top-down.'],
+   bottom:'Early combined immunosuppression beats step-up in newly diagnosed Crohn’s.'},
+  {spec:'smallbowel',type:'rct',loe:'RCT',name:'SuPREMe-CD (Kono-S)',year:'2020',journal:'Ann Surg',
+   pico:'Kono-S antimesenteric anastomosis vs conventional anastomosis after ileocaecal resection for Crohn’s.',
+   find:['Lower endoscopic, clinical and surgical recurrence with Kono-S.','Preserves the mesenteric anastomotic configuration.','Prompted interest in mesenteric-based technique.'],
+   crit:['Single-centre, modest size.','Needs multicentre replication.','Technique standardisation required.'],
+   bottom:'The Kono-S anastomosis may reduce postoperative Crohn’s recurrence.'},
+  {spec:'smallbowel',type:'guide',loe:'Cohort / RCT pending',name:'Extended mesenteric excision',year:'ongoing',journal:'Coffey et al.',
+   pico:'Including the mesentery in ileocolic resection to reduce Crohn’s recurrence.',
+   find:['Observational data suggest lower recurrence with mesenteric excision.','Biologically plausible (mesenteric disease role).','Randomised trials are underway.'],
+   crit:['Not yet proven in RCTs.','Potential vascular/technical risk.','Selection bias in cohorts.'],
+   bottom:'A promising but unproven strategy - awaiting randomised evidence.'},
+
+  /* ---------------- TRANSPLANTATION ---------------- */
+  {spec:'transplant',type:'guide',loe:'Landmark cohort',name:'Milan criteria',year:'1996',journal:'N Engl J Med',
+   pico:'Liver transplantation for hepatocellular carcinoma within defined size/number limits.',
+   find:['Excellent post-transplant survival within criteria (1 nodule ≤5 cm, or ≤3 nodules ≤3 cm, no vascular invasion).','Became the global benchmark for HCC transplant selection.','Underpins allocation policy worldwide.'],
+   crit:['Criteria are conservative - expansion (e.g. UCSF, "up-to-seven") debated.','Pre-dates modern downstaging and locoregional bridging.','Does not capture tumour biology beyond size/number.'],
+   bottom:'The reference standard for HCC transplant eligibility - now often expanded/downstaged.'},
+  {spec:'transplant',type:'rct',loe:'RCT',name:'Normothermic machine perfusion',year:'2018',journal:'Nature',
+   pico:'Normothermic machine perfusion vs static cold storage for donor liver preservation.',
+   find:['Lower peak transaminases (less early graft injury).','Reduced organ discard and longer preservation window.','Enables viability assessment before implantation.'],
+   crit:['Cost, logistics and infrastructure requirements.','Long-term graft-survival superiority still being defined.','Best protocols and marginal-graft thresholds evolving.'],
+   bottom:'Machine perfusion reduces injury and discard - reshaping organ utilisation.'},
+  {spec:'transplant',type:'guide',loe:'Cohort',name:'UCSF / up-to-seven criteria',year:'2001 · 2009',journal:'Hepatology / Lancet Oncol',
+   pico:'Expanded HCC transplant selection beyond the Milan criteria.',
+   find:['Modestly expanded size/number limits with comparable outcomes in selected patients.','Broadened access without a large survival penalty.','Informs downstaging pathways.'],
+   crit:['Expansion trades off against organ scarcity/equity.','Tumour biology (AFP, response) matters beyond size.','Validation varies by region.'],
+   bottom:'Carefully expanded criteria widen HCC transplant eligibility beyond Milan.'},
+  {spec:'transplant',type:'rct',loe:'RCT',name:'HOPE (van Rijn)',year:'2021',journal:'N Engl J Med',
+   pico:'Hypothermic oxygenated machine perfusion vs static cold storage for DCD donor livers.',
+   find:['Fewer non-anastomotic biliary strictures.','Less early allograft dysfunction.','Improved use of higher-risk DCD grafts.'],
+   crit:['Specific to DCD livers.','Equipment and workflow costs.','Longer-term graft-survival data maturing.'],
+   bottom:'HOPE reduces biliary complications when using DCD donor livers.'},
+  {spec:'transplant',type:'rct',loe:'RCT',name:'Moers (kidney perfusion)',year:'2009',journal:'N Engl J Med',
+   pico:'Hypothermic machine perfusion vs static cold storage for deceased-donor kidneys.',
+   find:['Reduced delayed graft function.','Better 1-year graft survival.','Established machine perfusion for kidney preservation.'],
+   crit:['Effect size varies by donor type.','Cost/logistics.','Marginal-donor thresholds evolving.'],
+   bottom:'Machine perfusion improves early kidney-graft outcomes vs cold storage.'},
+  {spec:'transplant',type:'rct',loe:'RCT',name:'BENEFIT (belatacept)',year:'2010 · 2016',journal:'N Engl J Med',
+   pico:'Belatacept vs cyclosporine-based immunosuppression in kidney transplantation.',
+   find:['Better long-term graft function (GFR) and patient/graft survival.','Avoids calcineurin-inhibitor nephrotoxicity.','A costimulation-blockade alternative.'],
+   crit:['Higher early acute-rejection rates.','PTLD risk in EBV-seronegative recipients.','Infusion-based administration.'],
+   bottom:'Belatacept preserves graft function long-term but raises early rejection risk.'},
+
+  /* ---------------- HEAD & NECK ---------------- */
+  {spec:'headneck',type:'rct',loe:'RCT',name:'D’Cruz (elective neck dissection)',year:'2015',journal:'N Engl J Med',
+   pico:'Elective vs therapeutic (watch-and-wait) neck dissection in early node-negative oral squamous cell carcinoma.',
+   find:['Elective neck dissection improved overall and disease-free survival.','Fewer nodal relapses.','Practice-changing for early oral cancer.'],
+   crit:['Applies to oral cavity SCC specifically.','Sentinel-node biopsy is an emerging alternative.','Neck-dissection morbidity.'],
+   bottom:'Do an elective neck dissection in early node-negative oral cancer.'},
+  {spec:'headneck',type:'rct',loe:'Prospective / RCT',name:'SENT / sentinel node in oral SCC',year:'2015–19',journal:'Eur J Cancer / Ann Surg Oncol',
+   pico:'Sentinel-node biopsy for staging the clinically node-negative neck in early oral cancer.',
+   find:['High sensitivity/negative predictive value for occult nodal disease.','Spares a formal neck dissection in node-negative necks.','Reliable staging with lower morbidity.'],
+   crit:['Technique- and centre-dependent.','Floor-of-mouth tumours are harder to map.','Requires pathology/mapping expertise.'],
+   bottom:'Sentinel-node biopsy is a lower-morbidity staging alternative in early oral SCC.'},
+  {spec:'headneck',type:'rct',loe:'RCT',name:'RTOG 91-11 (larynx preservation)',year:'2003 · 2013',journal:'N Engl J Med / J Clin Oncol',
+   pico:'Concurrent chemoradiotherapy vs induction chemo → RT vs radiotherapy alone for larynx preservation.',
+   find:['Concurrent chemoRT gave the best locoregional control and larynx preservation.','Avoided total laryngectomy in most patients.','Similar overall survival across arms.'],
+   crit:['Late swallowing/laryngeal toxicity.','Surgery still needed for salvage.','Function-vs-cure trade-offs.'],
+   bottom:'Concurrent chemoRT best preserves the larynx without compromising survival.'}
+];
+
+/* ============================================================
+   STORAGE  (localStorage for deployed use; safe in-memory fallback)
+   ============================================================ */
+const store = (()=>{
+  let ok=false; try{const k='__t';localStorage.setItem(k,'1');localStorage.removeItem(k);ok=true}catch(e){}
+  const mem={};
+  return {
+    get(k,d){ try{ if(ok){const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)} }catch(e){}
+              return (k in mem)?mem[k]:d },
+    set(k,v){ try{ if(ok){localStorage.setItem(k,JSON.stringify(v));return} }catch(e){} mem[k]=v }
+  };
+})();
+
+let subs = new Set(store.get('subs', ['breast','colorectal','uppergi','hpb','emergency','melanoma','sarcoma']));
+let seen = store.get('seen', {});          // {nctId: true}
+let newBySpec = store.get('newBySpec', {}); // {specId: count}
+let tracked = store.get('tracked', {});     // {nctId:{spec,title}} - Phase III seen in the live feed
+let graduated = store.get('graduated', {}); // {nctId:{record}} - completed & published → filed to Landmark
+let activeFilter = null;                    // null = all followed; else a spec id
+
+function saveState(){
+  store.set('subs',[...subs]);
+  store.set('seen',seen);
+  store.set('newBySpec',newBySpec);
+  store.set('tracked',tracked);
+  store.set('graduated',graduated);
+}
+
+/* ============================================================
+   RENDER - specialty rail
+   ============================================================ */
+let activeGroup=null;
+function groupTerms(spec=activeFilter,group=activeGroup){return (DISEASE_GROUPS[spec]?.[group]||[]).map(i=>DISEASES[spec][i]);}
+const groupPatterns={uppergi:{Oesophageal:'oesophag|esophag|gej|junction|CROSS|ESOPEC|NEO-AEGIS|SANO|CheckMate 577|CheckMate 649',Gastric:'gastric cancer|gastric adenocarcinoma|gastrectomy|FLOT|MAGIC|MATTERHORN|TOPGEAR|REGATTA|Dutch D1D2|CheckMate 649|OMEC',GIST:'\\bGIST\\b|stromal|imatinib|ripretinib|avapritinib|regorafenib|SSG XXII',Benign:'reflux|achalasia|hiat|Barrett|gastroparesis|bariatric|obesity|LOTUS'},colorectal:{Colon:'\\bcolon\\b|colonic|colorectal cancer|COST|FOxTROT|IDEA|CLASICC',Rectal:'rectal|rectum|TME|PROSPECT|RAPIDO|OPRA|ALaCaRT|CLASICC|PRODIGE 23|Stockholm III', 'Liver metastases':'liver metast|hepatic metast',Anal:'anal cancer|anal carcinoma',Benign:'diverticul|Crohn|colitis|inflammatory bowel'},hpb:{Pancreas:'pancrea|IPMN|FOLFIRINOX|ESPAC|CONKO|PREOPANC|NORPACT|LEOPARD',Liver:'liver|hepatic|hepatocellular|CLOCC|LIGRO|OSLO-COMET',Biliary:'biliar|cholangi|gallbladder|gallstone|cholecyst|cholelith|ACDC'}};
+function matchesGroup(t){if(!activeGroup||!activeFilter)return true;const text=[t.name,t.title,t.pico,t.summary,t.condition,t.desc,t.bottom].flat().filter(Boolean).join(' ');const pattern=groupPatterns[activeFilter]?.[activeGroup];if(pattern&&new RegExp(pattern,'i').test(text))return true;return groupTerms().some(term=>term.split(' OR ').some(x=>text.toLowerCase().includes(x.toLowerCase())));}
+function renderGroups(){const r=document.getElementById('groupRail');r.innerHTML='';r.hidden=!activeFilter||view==='settings';if(r.hidden)return;for(const name of ['All',...Object.keys(DISEASE_GROUPS[activeFilter]||{})]){const b=document.createElement('button');b.className='chip';b.textContent=name;b.dataset.on=(name==='All'?!activeGroup:activeGroup===name)?'1':'0';b.onclick=()=>{activeGroup=name==='All'?null:name;renderGroups();if(view==='live'&&activeGroup){liveSource='discover';document.querySelectorAll('#liveSeg button').forEach(x=>x.setAttribute('aria-selected',String(x.dataset.src==='discover')));}renderCurrent();};r.append(b);}}
+const rail = document.getElementById('rail');
+function renderRail(){
+  rail.innerHTML='';
+  // "All followed" chip
+  const all=document.createElement('div');
+  all.className='chip';all.dataset.on = activeFilter===null?'1':'0';
+  all.textContent='All followed';
+  all.onclick=()=>{activeFilter=null;activeGroup=null;renderRail();renderCurrent()};
+  rail.appendChild(all);
+  SPECIALTIES.filter(s=>subs.has(s.id)).forEach(s=>{
+    const c=document.createElement('div');
+    c.className='chip';
+    c.dataset.on = activeFilter===s.id?'1':'0';
+    c.dataset.new = (newBySpec[s.id]>0)?'1':'0';
+    c.innerHTML=`<span>${s.label}</span><span class="dot"></span>`;
+    c.onclick=()=>{activeFilter = activeFilter===s.id?null:s.id;activeGroup=null;renderRail();renderCurrent()};
+    rail.appendChild(c);
+  });
+  renderGroups();
+}
+
+/* ============================================================
+   RENDER - landmark cards
+   ============================================================ */
+const icFind='<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6 9 17l-5-5"/></svg>';
+const icCrit='<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 9v4"/><path d="M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></svg>';
+const icChev='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>';
+const icExt='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg>';
+
+function trialYear(t){
+  const y=t.year||'';
+  const yrs=y.match(/\d{4}/g);
+  if(yrs) return Number(yrs[0]);                          // the trial's primary year
+  if(/ongoing/i.test(y)) return new Date().getFullYear();  // ongoing, no start year
+  return 0;                                                // undated: sorts to the bottom
+}
+function trialsForView(){
+  let list = TRIALS.filter(t=>subs.has(t.spec));
+  if(activeFilter) list = list.filter(t=>t.spec===activeFilter);
+  return list.filter(matchesGroup).slice().sort((a,b)=> trialYear(b) - trialYear(a));  // newest → oldest
+}
+function gradForView(){
+  let g=Object.values(graduated).filter(x=>subs.has(x.spec));
+  if(activeFilter) g=g.filter(x=>x.spec===activeFilter);
+  return g.filter(matchesGroup).sort((a,b)=>(b.filedOn||0)-(a.filedOn||0));
+}
+function gradCard(x){
+  const pub = x.pmid
+    ? `<a class="lnk" target="_blank" rel="noopener" href="https://pubmed.ncbi.nlm.nih.gov/${x.pmid}/">${icExt} Publication</a>`
+    : `<a class="lnk" target="_blank" rel="noopener" href="https://pubmed.ncbi.nlm.nih.gov/?term=${encodeURIComponent(x.title)}">${icExt} PubMed</a>`;
+  const sig = x.pmid ? 'Published' : 'Results posted';
+  const sum = (x.summary||'').replace(/[#*_>`]/g,'').trim();
+  return `
+    <article class="card graduated" data-open="0">
+      <div class="spine"></div>
+      <div class="card-head">
+        <div class="eyebrow">
+          <span class="loe grad">Filed · ${sig}</span>
+          <span class="year">Completed${x.completed?' '+x.completed:''}</span>
+          <span class="spec-tag">${SPEC_LABEL[x.spec]||''}</span>
+        </div>
+        <h3>${x.title}</h3>
+        <div class="journal">${x.sponsor||''}${x.enroll?` · n=${x.enroll}`:''} · ${x.nct}</div>
+        ${sum?`<div class="pico">${sum.slice(0,300)}${sum.length>300?'…':''}</div>`:''}
+        <div class="expand">Registry record ${icChev}</div>
+      </div>
+      <div class="card-body">
+        <p style="font-size:13.5px;color:var(--ink-faint);margin:2px 0 14px">Completed and ${x.pmid?'published':'results posted'}. Open the results and publication for outcomes.</p>
+        <div class="card-foot">
+          <a class="lnk" target="_blank" rel="noopener" href="https://clinicaltrials.gov/study/${x.nct}">${icExt} Study record</a>
+          <a class="lnk" target="_blank" rel="noopener" href="https://clinicaltrials.gov/study/${x.nct}?tab=results">${icExt} Results</a>
+          ${pub}
+        </div>
+      </div>
+    </article>`;
+}
+function renderLandmark(){
+  const wrap=document.getElementById('landmark-list');
+  const list=trialsForView();
+  const grad=gradForView();
+  const total=list.length+grad.length;
+  document.getElementById('land-count').textContent = total+' trials';
+  document.getElementById('n-land').textContent = TRIALS.filter(t=>subs.has(t.spec)).length + Object.values(graduated).filter(x=>subs.has(x.spec)).length;
+  if(!total){
+    wrap.innerHTML=`<div class="state"><div class="big">No matching landmark trials</div><p>Choose All to see the full specialty library, or use Trials for broader discovery.</p></div>`;
+    return;
+  }
+  const gradHTML = grad.length
+    ? `<div class="sec-label">Completed and published</div>` + grad.map(gradCard).join('')
+      + `<div class="sec-label">Landmark</div>`
+    : '';
+  const curatedHTML = withAds(list.map((t,i)=>`
+    <article class="card ${t.type}" data-open="0" data-i="${i}">
+      <div class="spine"></div>
+      <div class="card-head">
+        <div class="eyebrow">
+          <span class="loe">${t.loe}</span>
+          <span class="year">${t.year}</span>
+          <span class="spec-tag">${SPEC_LABEL[t.spec]}</span>
+        </div>
+        <h3>${t.name}</h3>
+        <div class="journal">${t.journal}</div>
+        <div class="pico">${t.pico}</div>
+        <div class="expand">Findings &amp; critique ${icChev}</div>
+      </div>
+      <div class="card-body">
+        <div class="split">
+          <div class="block find">
+            <h4>${icFind} Key findings</h4>
+            <ul class="pts">${t.find.map(x=>`<li>${x}</li>`).join('')}</ul>
+          </div>
+          <div class="block crit">
+            <h4>${icCrit} Critique &amp; caveats</h4>
+            <ul class="pts">${t.crit.map(x=>`<li>${x}</li>`).join('')}</ul>
+          </div>
+        </div>
+        <div class="bottom"><b>Bottom line</b>${t.bottom}</div>
+        <div class="card-foot">
+          <a class="lnk" target="_blank" rel="noopener"
+             href="https://pubmed.ncbi.nlm.nih.gov/?term=${encodeURIComponent(t.pmid?t.pmid+"[uid]":t.name+' '+t.journal+' trial')}">${icExt} PubMed</a>
+          <a class="lnk" target="_blank" rel="noopener"
+             href="https://clinicaltrials.gov/search?term=${encodeURIComponent(t.nct||t.name)}">${icExt} Register</a>
+        </div>
+      </div>
+    </article>`));
+  wrap.innerHTML = gradHTML + curatedHTML;
+  wrap.querySelectorAll('.card-head').forEach(h=>{
+    h.onclick=()=>{const c=h.parentElement;c.dataset.open = c.dataset.open==='1'?'0':'1'};
+  });
+}
+
+/* ============================================================
+   LIVE FEED - ClinicalTrials.gov API v2
+   ============================================================ */
+const CTG='https://clinicaltrials.gov/api/v2/studies';
+const LIVE_STATUSES=['RECRUITING','ACTIVE_NOT_RECRUITING','NOT_YET_RECRUITING','ENROLLING_BY_INVITATION'];
+
+/* turn a free-text registry summary into a short, multi-point dot overview */
+function clip(s,n){
+  s=s.replace(/[.\s]+$/,'');
+  if(s.length<=n) return s;
+  let t=s.slice(0,n); const sp=t.lastIndexOf(' ');
+  if(sp>40) t=t.slice(0,sp);
+  return t.replace(/[,;:\-–-]+$/,'').trim()+'…';
+}
+function summaryBullets(text, max=4){
+  if(!text) return [];
+  let clean=text.replace(/\s+/g,' ').replace(/[#*_>`\[\]]/g,'').trim();
+  // strip lead-in boilerplate so bullet 1 starts on substance
+  clean=clean
+    .replace(/^(this is|this study is|the present study is|the study is)\s+(a|an)\s+/i,'')
+    .replace(/^the (purpose|aim|goal|objective|main objective|primary (?:aim|objective|purpose)) of (this|the) (study|trial|research|protocol)[^.]*?(?:is|was|will be) to\s+/i,'')
+    .trim();
+  // split into sentences, then break long sentences on clause boundaries.
+  // consuming branch removes ; - –  ; lookahead branches keep the key phrase
+  // at the start of the next bullet.
+  const cut=/(?:\s*[;-–]\s*)|\s+(?=aimed to |designed to |intended to |to (?:investigate|compare|evaluate|determine|assess|establish|examine|study) |in (?:patients|subjects|adults|participants|people|those) with |for (?:patients|subjects|those) with |the primary (?:endpoint|outcome|objective)|the secondary (?:endpoint|outcome|objective)|primary objective|secondary objective|followed by )/i;
+  const sentences=clean.match(/[^.!?]+[.!?]+/g)||[clean];
+  let segs=[];
+  sentences.forEach(s=>{
+    s=s.trim();
+    if(s.length<=90){ segs.push(s); return; }
+    segs.push(...s.split(cut));
+  });
+  const out=[], seen=new Set();
+  for(let s of segs){
+    if(!s) continue;
+    s=s.trim().replace(/^[,;:\-–-]\s*/,'').replace(/[.\s]+$/,'');
+    if(s.length<12) continue;
+    if(/^\(?(NCT|clinicaltrials|eudract)/i.test(s)) continue;
+    s=s.replace(/^[a-z]/,c=>c.toUpperCase());
+    const key=s.slice(0,40).toLowerCase();
+    if(seen.has(key)) continue; seen.add(key);
+    out.push(clip(s,110));
+    if(out.length>=max) break;
+  }
+  return out.length ? out : [clip(clean,110)];
+}
+
+async function fetchSpec(spec, size=60){
+  // Only well-documented params in the URL. Phase is filtered client-side
+  // from each study's own phase field, so we never depend on a disputed
+  // server-side phase parameter.
+  const url = `${CTG}?query.cond=${encodeURIComponent(spec.ctg)}`
+    + `&filter.overallStatus=${LIVE_STATUSES.join(',')}`
+    + `&pageSize=${size}&format=json&countTotal=true`;
+  const studies=[]; let token='';
+  for(let page=0;page<12;page++){
+    const pageUrl=url+(token?'&pageToken='+encodeURIComponent(token):'');
+    const r=await fetch(pageUrl); if(!r.ok) throw new Error('CTG '+r.status);
+    const j=await r.json(); studies.push(...(j.studies||[]));
+    token=j.nextPageToken||''; if(!token) break;
+  }
+  const rows=studies.map(s=>parseStudy(s,spec.id));
+  // keep genuine Phase III (incl. PHASE2_PHASE3) only
+  let out = rows.filter(x=> x.nct && (x.phases||[]).some(p=>/PHASE3/i.test(p)));
+  const txt = x => x.title+' '+x.cond+' '+x.summary;
+  if(spec.drop) out = out.filter(x=> !spec.drop.test(txt(x)));
+  if(spec.excl) out = out.filter(x=> (spec.keep && spec.keep.test(txt(x))) || !spec.excl.test(txt(x)));
+  return out;
+}
+
+/* parse one register study into our shape (used by feed + graduation check) */
+function parseStudy(s, specId){
+  const p=s.protocolSection||{};
+  const id=p.identificationModule||{}, st=p.statusModule||{}, d=p.descriptionModule||{};
+  const cond=p.conditionsModule||{}, sp=p.sponsorCollaboratorsModule||{}, des=p.designModule||{};
+  const refs=(p.referencesModule||{}).references||[];
+  const pub = refs.find(r=> (r.type||'')==='RESULT' && r.pmid) || refs.find(r=> r.pmid);
+  const rawStatus = st.overallStatus||'';
+  return {
+    spec: specId,
+    nct: id.nctId,
+    title: id.briefTitle||'(untitled study)',
+    rawStatus,
+    status: rawStatus.replace(/_/g,' '),
+    updated: (st.lastUpdatePostDateStruct||{}).date||'',
+    completed: (st.completionDateStruct||{}).date || (st.primaryCompletionDateStruct||{}).date || '',
+    summary: d.briefSummary||'',
+    sponsor: (sp.leadSponsor||{}).name||'',
+    enroll: (des.enrollmentInfo||{}).count||'',
+    phases: des.phases||[],
+    cond: (cond.conditions||[]).slice(0,3).join(', '),
+    hasResults: !!s.hasResults,
+    pmid: pub ? pub.pmid : ''
+  };
+}
+/* a completed + published (results posted or journal PMID) study is "landmark-ready" */
+function isGraduated(x){ return x.rawStatus==='COMPLETED' && (x.hasResults || !!x.pmid); }
+
+let liveCache=[];
+let liveErrCount=0;
+async function loadLive(){
+  const listEl=document.getElementById('live-list');
+  const followed=SPECIALTIES.filter(s=>subs.has(s.id) && (!activeFilter||s.id===activeFilter));
+  if(!followed.length){
+    listEl.innerHTML=`<div class="state"><div class="big">Nothing to watch yet</div><p>Follow specialties under <b>Alerts</b> to pull their live Phase III trials.</p></div>`;
+    return [];
+  }
+  listEl.innerHTML=`<div class="state"><div class="spinner"></div><p>Querying ClinicalTrials.gov for active Phase III trials…</p></div>`;
+
+  const settled = await Promise.allSettled(followed.map(s=>fetchSpec(s)));
+  let all=[]; let okCount=0; liveErrCount=0;
+  settled.forEach(r=>{
+    if(r.status==='fulfilled'){ okCount++; all.push(...r.value); }
+    else { liveErrCount++; }
+  });
+
+  // every request failed → be honest, don't claim "none"
+  if(okCount===0){
+    listEl.innerHTML=`<div class="state"><div class="big">Couldn’t reach the register</div>
+      <p>ClinicalTrials.gov didn’t return results just now (network, or the request was rejected). This is a connection/query issue - not a real absence of trials. Tap Refresh.</p>
+      <p class="muted" style="font-size:11px">If you opened the file directly, some browsers block the request - serve it over http/https or deploy it.</p></div>`;
+    return [];
+  }
+
+  // dedupe by NCT, then order newest → oldest by last update posted
+  const map={}; all.forEach(x=>{map[x.nct]=x}); all=Object.values(map);
+  // drop any already filed to Landmark; remember the rest so we can watch them graduate
+  all = all.filter(x=> !graduated[x.nct]);
+  all.forEach(x=>{ if(!tracked[x.nct]) tracked[x.nct]={spec:x.spec,title:x.title}; });
+  const ts = d => { const t = d ? Date.parse(d) : NaN; return isNaN(t) ? 0 : t; };
+  all.sort((a,b)=> ts(b.updated) - ts(a.updated));
+  liveCache=all;
+
+  const freshOnes=[];
+  all.forEach(x=>{ if(!seen[x.nct]){ x.isNew=true; freshOnes.push(x); } });
+  renderLive(all);
+  store.set('lastCheck', Date.now());
+  saveState();
+  updateSettingsStats();
+  return freshOnes;
+}
+
+/* Watch tracked Phase III trials; when one is COMPLETED + published, file it to Landmark.
+   Returns array of newly-graduated records (for notification). */
+async function checkGraduations(){
+  const ids = Object.keys(tracked).filter(n=>!graduated[n]);
+  if(!ids.length) return [];
+  const newlyGrad=[];
+  for(let i=0;i<ids.length;i+=50){                 // batch by NCT id
+    const batch=ids.slice(i,i+50);
+    try{
+      const url=`${CTG}?filter.ids=${batch.join(',')}&pageSize=50&format=json`;
+      const r=await fetch(url); if(!r.ok) continue;
+      const j=await r.json();
+      (j.studies||[]).forEach(s=>{
+        const spec=(tracked[(s.protocolSection||{}).identificationModule?.nctId]||{}).spec;
+        const x=parseStudy(s, spec);
+        if(x.nct && isGraduated(x)){
+          graduated[x.nct]={...x, filedOn:Date.now()};
+          delete tracked[x.nct];
+          newlyGrad.push(graduated[x.nct]);
+        }
+      });
+    }catch(e){ /* skip batch on error */ }
+  }
+  if(newlyGrad.length) saveState();
+  return newlyGrad;
+}
+function renderLive(all){
+  const listEl=document.getElementById('live-list');
+  const note = liveErrCount>0
+    ? `<div class="notif-bar show" style="background:rgba(217,72,15,.08);border-color:rgba(217,72,15,.3)"><div class="t" style="color:var(--coral)">${liveErrCount} specialt${liveErrCount>1?'ies':'y'} didn’t load this time - results below may be partial. Tap Refresh to retry.</div></div>`
+    : '';
+  if(!all.length){
+    listEl.innerHTML=note+`<div class="state"><div class="big">No active Phase III trials right now</div><p>The register returned results, but none currently recruiting in Phase III for your followed specialties. Widen your specialties or try Refresh later.</p></div>`;
+    return;
+  }
+  listEl.innerHTML = note + withAds(all.map(x=>`
+    <div class="live-item ${x.isNew?'fresh':''}">
+      <div class="li-top">
+        ${x.isNew?'<span class="pill newf">New</span>':''}
+        <span class="pill p3">Phase III</span>
+        <span class="pill rec">${x.status||'-'}</span>
+        <span class="pill">${SPEC_LABEL[x.spec]}</span>
+      </div>
+      <div class="li-title">${x.title}</div>
+      ${(()=>{const b=summaryBullets(x.summary,3);return b.length?`<ul class="ov">${b.map(s=>`<li>${s}</li>`).join('')}</ul>`:'';})()}
+      <div class="li-meta">
+        <span>${x.nct}</span>
+        ${x.updated?`<span>Updated ${x.updated}</span>`:''}
+        ${x.enroll?`<span>n=${x.enroll}</span>`:''}
+        ${x.sponsor?`<span>${x.sponsor.slice(0,42)}</span>`:''}
+        <a target="_blank" rel="noopener" href="https://clinicaltrials.gov/study/${x.nct}">Open study ↗</a>
+      </div>
+    </div>`));
+}
+function markAllSeen(){
+  liveCache.forEach(x=>{seen[x.nct]=true});
+  newBySpec={}; saveState(); renderRail();
+  document.getElementById('n-live').textContent='•';
+}
+
+/* ============================================================
+   AUTOMATED PUBLISHED-RESULTS FEED  (PubMed / NCBI E-utilities)
+   Auto-searches recent randomized / Phase III publications per
+   specialty - this is how trials like NADINA surface automatically.
+   ============================================================ */
+const EUTILS='https://eutils.ncbi.nlm.nih.gov/entrez/eutils/';
+const PM_TAG='&tool=theatre-gensurg';
+let pubCache=[];
+let pubErrCount=0;
+
+async function fetchPubMed(spec, retmax=100){
+  // recent RCT / Phase III publications for this specialty's conditions
+  let term = `(${spec.ctg}) AND (clinical trial[pt] OR randomized controlled trial[pt] OR clinical trial, phase i[pt] OR clinical trial, phase ii[pt] OR clinical trial, phase iii[pt] OR clinical trial, phase iv[pt] OR trial[ti]) NOT (animals[mh] NOT humans[mh])`;
+  if(spec.pmDrop) term += ` NOT (${spec.pmDrop})`;
+  if(spec.pmNot) term += spec.pmKeep ? ` NOT ((${spec.pmNot}) NOT ${spec.pmKeep})` : ` NOT (${spec.pmNot})`;
+  const esU = `${EUTILS}esearch.fcgi?db=pubmed&retmode=json&sort=date&datetype=pdat&retmax=${retmax}&term=${encodeURIComponent(term)}${PM_TAG}`;
+  const r = await fetch(esU); if(!r.ok) throw new Error('esearch '+r.status);
+  const j = await r.json();
+  const ids = ((j.esearchresult||{}).idlist)||[];
+  if(!ids.length) return [];
+  const suU = `${EUTILS}esummary.fcgi?db=pubmed&retmode=json&id=${ids.join(',')}${PM_TAG}`;
+  const r2 = await fetch(suU); if(!r2.ok) throw new Error('esummary '+r2.status);
+  const j2 = await r2.json();
+  const res = j2.result||{};
+  return (res.uids||ids).map(id=>{
+    const d = res[id]||{};
+    const authors = (d.authors||[]).slice(0,3).map(a=>a.name).join(', ');
+    const date = (d.sortpubdate||d.pubdate||'').split(' ')[0].replace(/\//g,'-');
+    return { spec:spec.id, pmid:id, title:d.title||'(untitled)',
+      journal:d.fulljournalname||d.source||'', date, authors };
+  });
+}
+
+async function fetchAllPublished(){
+  const followed=SPECIALTIES.filter(s=>subs.has(s.id) && (!activeFilter||s.id===activeFilter));
+  if(!followed.length) return {list:[], ok:0};
+  const settled = await Promise.allSettled(followed.map(s=>fetchPubMed(s)));
+  let all=[]; let ok=0; pubErrCount=0;
+  settled.forEach(r=>{ if(r.status==='fulfilled'){ok++; all.push(...r.value);} else pubErrCount++; });
+  const map={}; all.forEach(x=>{ if(x.pmid) map[x.pmid]=x; }); all=Object.values(map);
+  const ts=d=>{const t=d?Date.parse(d):NaN;return isNaN(t)?0:t;};
+  all.sort((a,b)=> ts(b.date)-ts(a.date));
+  return {list:all, ok};
+}
+
+function renderPublished(all){
+  const el=document.getElementById('live-list');
+  const note = pubErrCount>0
+    ? `<div class="notif-bar show" style="background:rgba(217,72,15,.08);border-color:rgba(217,72,15,.3)"><div class="t" style="color:var(--coral)">${pubErrCount} specialt${pubErrCount>1?'ies':'y'} didn’t load from PubMed this time - tap Refresh.</div></div>`
+    : '';
+  if(!all.length){
+    el.innerHTML=note+`<div class="state"><div class="big">No recent publications found</div><p>No randomized/Phase III publications in the last few years for your followed specialties. Try Refresh, or widen your specialties.</p></div>`;
+    return;
+  }
+  el.innerHTML = note + withAds(all.map(x=>`
+    <div class="live-item ${!seen['pm'+x.pmid]?'fresh':''}">
+      <div class="li-top">
+        ${!seen['pm'+x.pmid]?'<span class="pill newf">New</span>':''}
+        <span class="pill jrnl">${x.journal||'Journal'}</span>
+        <span class="pill">${SPEC_LABEL[x.spec]||''}</span>
+      </div>
+      <div class="li-title">${x.title}</div>
+      ${x.authors?`<div class="li-sum" style="-webkit-line-clamp:2">${x.authors} et al.</div>`:''}
+      <div class="li-meta">
+        <span>PMID ${x.pmid}</span>
+        ${x.date?`<span>${x.date}</span>`:''}
+        <a target="_blank" rel="noopener" href="https://pubmed.ncbi.nlm.nih.gov/${x.pmid}/">Open in PubMed ↗</a>
+      </div>
+    </div>`));
+}
+
+async function loadPublished(){
+  const el=document.getElementById('live-list');
+  const followed=SPECIALTIES.filter(s=>subs.has(s.id) && (!activeFilter||s.id===activeFilter));
+  if(!followed.length){
+    el.innerHTML=`<div class="state"><div class="big">Nothing to search yet</div><p>Follow specialties under <b>Alerts</b> to auto-search PubMed for their latest trial results.</p></div>`;
+    return [];
+  }
+  el.innerHTML=`<div class="state"><div class="spinner"></div><p>Searching PubMed for recent Phase III / randomized-trial publications…</p></div>`;
+  const {list, ok} = await fetchAllPublished();
+  if(ok===0){
+    el.innerHTML=`<div class="state"><div class="big">Couldn’t reach PubMed</div>
+      <p>NCBI didn’t respond, or the browser blocked the request (CORS). This is a connection issue - not an absence of results. Tap Refresh.</p>
+      <p class="muted" style="font-size:11px">If it keeps failing on your deployed site, a small proxy can fix it - ask and I’ll add one.</p></div>`;
+    return [];
+  }
+  pubCache=list;
+  const fresh=list.filter(x=>!seen['pm'+x.pmid]);
+  renderPublished(list);
+  store.set('lastCheck', Date.now());
+  return fresh;
+}
+function markPublishedSeen(){
+  pubCache.forEach(x=>{ seen['pm'+x.pmid]=true; });
+  saveState();
+}
+function firePubNotification(fresh){
+  if(notifState()!=='granted' || !store.get('notifOn',false) || !fresh.length) return;
+  const title = fresh.length===1 ? 'New published trial result' : `${fresh.length} new published trial results`;
+  const body = fresh.length===1 ? fresh[0].title : fresh.map(f=>f.title).slice(0,3).join(' · ');
+  try{
+    if(navigator.serviceWorker && navigator.serviceWorker.ready){
+      navigator.serviceWorker.ready.then(reg=>reg.showNotification(title,{
+        body, icon:'icon-192.png', badge:'icon-192.png', tag:'pm-update', renotify:true, data:{url:location.href}
+      })).catch(()=>new Notification(title,{body}));
+    } else { new Notification(title,{body,icon:'icon-192.png'}); }
+  }catch(e){ try{new Notification(title,{body})}catch(_){}}
+}
+/* background scan (no render) for notifications */
+async function checkPublished(silent){
+  const {list, ok} = await fetchAllPublished();
+  if(ok===0) return;
+  pubCache=list;
+  const fresh=list.filter(x=>!seen['pm'+x.pmid]);
+  if(fresh.length){
+    document.getElementById('n-live').textContent = '•';
+    firePubNotification(fresh);
+    if(view==='live' && liveSource==='published') renderPublished(list);
+    if(!silent) toast(`${fresh.length} new published result${fresh.length>1?'s':''}`);
+  } else if(!silent){ toast('No new publications since last check'); }
+}
+
+/* ============================================================
+   WATCHLIST - render curated ongoing/key trials + live status
+   ============================================================ */
+let watchStatus = {};  // {nct: {status, updated}}
+function watchForView(){
+  let list = WATCHLIST.slice();
+  if(activeFilter) list = list.filter(w=>w.spec===activeFilter);
+  const rank = t => t==='ongoing' ? 0 : 1;
+  return list.filter(matchesGroup).sort((a,b)=> rank(a.tag)-rank(b.tag));
+}
+function watchCard(w){
+  const st = w.nct ? watchStatus[w.nct] : null;
+  const liveStatus = st ? st.status : '';
+  const tagPill = w.tag==='ongoing'
+    ? '<span class="pill rec">Ongoing</span>'
+    : '<span class="pill p3">Reported</span>';
+  const statusPill = liveStatus
+    ? `<span class="pill">${liveStatus}</span>`
+    : (w.nct ? '<span class="pill">checking…</span>' : '');
+  const link = w.nct
+    ? `<a class="lnk" target="_blank" rel="noopener" href="https://clinicaltrials.gov/study/${w.nct}">${icExt} ${w.nct}</a>`
+    : `<a class="lnk" target="_blank" rel="noopener" href="https://clinicaltrials.gov/search?term=${encodeURIComponent(w.name)}">${icExt} Find on register</a>`;
+  const pub = `<a class="lnk" target="_blank" rel="noopener" href="https://pubmed.ncbi.nlm.nih.gov/?term=${encodeURIComponent(w.name+' trial')}">${icExt} PubMed</a>`;
+  return `
+    <div class="live-item">
+      <div class="li-top">
+        ${tagPill}${statusPill}
+        <span class="pill">${SPEC_LABEL[w.spec]||''}</span>
+      </div>
+      <div class="li-title">${w.name}</div>
+      <div class="li-sum" style="display:block">${w.ask}</div>
+      <div class="li-meta">
+        ${st&&st.updated?`<span>Updated ${st.updated}</span>`:''}
+        ${link}${pub}
+      </div>
+    </div>`;
+}
+function renderWatch(){
+  const el=document.getElementById('watch-list');
+  const list=watchForView();
+  document.getElementById('n-watch').textContent = WATCHLIST.filter(w=>w.tag==='ongoing').length;
+  const wc=document.getElementById('watch-count'); if(wc) wc.textContent = list.length+' trials';
+  const ongoing=list.filter(w=>w.tag==='ongoing');
+  const reported=list.filter(w=>w.tag==='reported');
+  let html='';
+  if(ongoing.length) html+=`<div class="sec-label">Ongoing</div>`+withAds(ongoing.map(watchCard));
+  if(reported.length) html+=`<div class="sec-label">Reported</div>`+withAds(reported.map(watchCard));
+  el.innerHTML = html || `<div class="state"><div class="big">Nothing here</div><p>No watchlist trials for this filter.</p></div>`;
+}
+async function refreshWatchStatus(){
+  const ids=[...new Set(WATCHLIST.filter(w=>w.nct).map(w=>w.nct))];
+  if(!ids.length) return;
+  try{
+    for(let i=0;i<ids.length;i+=50){
+      const batch=ids.slice(i,i+50);
+      const url=`${CTG}?filter.ids=${batch.join(',')}&pageSize=50&format=json`;
+      const r=await fetch(url); if(!r.ok) continue;
+      const j=await r.json();
+      (j.studies||[]).forEach(s=>{
+        const p=s.protocolSection||{}, st=p.statusModule||{};
+        const nct=(p.identificationModule||{}).nctId;
+        if(nct) watchStatus[nct]={
+          status:(st.overallStatus||'').replace(/_/g,' '),
+          updated:(st.lastUpdatePostDateStruct||{}).date||''
+        };
+      });
+    }
+    renderWatch();
+  }catch(e){ /* leave curated view as-is */ }
+}
+
+/* ============================================================
+   NOTIFICATIONS
+   ============================================================ */
+function notifState(){ return ('Notification' in window) ? Notification.permission : 'unsupported'; }
+function reflectNotifToggle(){
+  const on = notifState()==='granted' && store.get('notifOn',false);
+  document.getElementById('notifToggle').dataset.on = on?'1':'0';
+  document.getElementById('notifBar').classList.toggle('show', notifState()!=='granted' && !store.get('notifDismissed',false));
+}
+async function enableNotifs(){
+  if(!('Notification' in window)){toast('This browser can’t show notifications');return false;}
+  let perm=Notification.permission;
+  if(perm==='default') perm=await Notification.requestPermission();
+  if(perm==='granted'){ store.set('notifOn',true); toast('Browser alerts enabled. Background delivery requires cloud push subscription'); }
+  else { toast('Notifications blocked - enable them in browser settings'); }
+  reflectNotifToggle();
+  return perm==='granted';
+}
+function fireNotification(fresh){
+  if(notifState()!=='granted' || !store.get('notifOn',false) || !fresh.length) return;
+  const bySpec={}; fresh.forEach(x=>{bySpec[x.spec]=(bySpec[x.spec]||0)+1});
+  const parts=Object.entries(bySpec).map(([s,n])=>`${n} in ${SPEC_LABEL[s]}`);
+  const body = fresh.length===1 ? fresh[0].title : parts.join(' · ');
+  const title = fresh.length===1 ? 'New Phase III trial' : `${fresh.length} new Phase III trials`;
+  try{
+    if(navigator.serviceWorker && navigator.serviceWorker.ready){
+      navigator.serviceWorker.ready.then(reg=>reg.showNotification(title,{
+        body, icon:'icon-192.png', badge:'icon-192.png', tag:'ctg-update', renotify:true,
+        data:{url:location.href}
+      })).catch(()=>new Notification(title,{body}));
+    } else { new Notification(title,{body,icon:'icon-192.png'}); }
+  }catch(e){ try{new Notification(title,{body})}catch(_){}}
+}
+
+/* run a check: fetch, diff, badge, notify (does NOT mark seen) */
+async function checkForUpdates(silent){
+  const fresh = await loadLive() || [];
+  if(fresh.length){
+    const bySpec={}; fresh.forEach(x=>{bySpec[x.spec]=(bySpec[x.spec]||0)+1});
+    Object.entries(bySpec).forEach(([s,n])=>{newBySpec[s]=n});
+    saveState(); renderRail();
+    document.getElementById('n-live').textContent = fresh.length;
+    fireNotification(fresh);
+    if(!silent) toast(`${fresh.length} new Phase III trial${fresh.length>1?'s':''} found`);
+  } else if(!silent){
+    toast('No new trials since last check');
+  }
+  // file any tracked trials that have completed & published into Landmark
+  const grads = await checkGraduations();
+  if(grads.length){
+    renderRail();
+    if(view==='landmark') renderLandmark();
+    fireGradNotification(grads);
+    toast(`${grads.length} trial${grads.length>1?'s':''} filed to Landmark`);
+  }
+  updateSettingsStats();
+}
+
+function fireGradNotification(grads){
+  if(notifState()!=='granted' || !store.get('notifOn',false) || !grads.length) return;
+  const title = grads.length===1 ? 'Trial completed & published' : `${grads.length} trials filed to Landmark`;
+  const body = grads.length===1 ? `${grads[0].title} - filed to Landmark` : grads.map(g=>g.title).slice(0,3).join(' · ');
+  try{
+    if(navigator.serviceWorker && navigator.serviceWorker.ready){
+      navigator.serviceWorker.ready.then(reg=>reg.showNotification(title,{
+        body, icon:'icon-192.png', badge:'icon-192.png', tag:'ctg-grad', renotify:true, data:{url:location.href}
+      })).catch(()=>new Notification(title,{body}));
+    } else { new Notification(title,{body,icon:'icon-192.png'}); }
+  }catch(e){ try{new Notification(title,{body})}catch(_){}}
+}
+
+/* ============================================================
+   SETTINGS
+   ============================================================ */
+function renderSubGrid(){
+  const g=document.getElementById('subGrid');
+  g.innerHTML=SPECIALTIES.map(s=>`
+    <div class="sub-row" data-id="${s.id}" data-on="${subs.has(s.id)?'1':'0'}">
+      <span>${s.label}</span><div class="switch"></div>
+    </div>`).join('');
+  g.querySelectorAll('.sub-row').forEach(r=>{
+    r.onclick=()=>{
+      const id=r.dataset.id;
+      if(subs.has(id)) subs.delete(id); else subs.add(id);
+      r.dataset.on = subs.has(id)?'1':'0';
+      saveState(); renderRail(); renderCurrent();
+    };
+  });
+}
+function updateSettingsStats(){
+  const lc=store.get('lastCheck',null);
+  document.getElementById('lastCheck').textContent = lc? new Date(lc).toLocaleString([], {day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}) : 'never';
+  document.getElementById('trackCount').textContent = Object.keys(tracked).length;
+  const fc=document.getElementById('filedCount'); if(fc) fc.textContent = Object.keys(graduated).length;
+}
+
+/* ============================================================
+   VIEW SWITCHING
+   ============================================================ */
+let view='landmark';
+let liveSource='discover';
+function renderCurrent(){
+  if(view==='landmark') renderLandmark();
+  else if(view==='live' && liveSource==='discover'){openDiscovery();}
+  else if(view==='live'){ liveSource==='published' ? renderPublished(applyPubFilter()) : renderLive(applyFilterToCache()); }
+  else if(view==='watch') renderWatch();
+}
+function applyFilterToCache(){
+  let l=liveCache; if(activeFilter) l=l.filter(x=>x.spec===activeFilter); return l.filter(matchesGroup);
+}
+function applyPubFilter(){
+  let l=pubCache; if(activeFilter) l=l.filter(x=>x.spec===activeFilter); return l.filter(matchesGroup);
+}
+
+const evidenceState={generation:0};
+const escEvidence=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const trialQuery='(clinical trial[pt] OR randomized controlled trial[pt] OR controlled clinical trial[pt] OR clinical trial, phase i[pt] OR clinical trial, phase ii[pt] OR clinical trial, phase iii[pt] OR clinical trial, phase iv[pt] OR trial[ti] OR phase[tiab] OR randomized[tiab] OR randomised[tiab] OR prospective[tiab]) NOT (animals[mh] NOT humans[mh])';
+function safeKeyword(t){return '"'+t.replace(/["\\]/g,'')+'"';}
+function diseaseQuery(term){return expandedPub(term);}
+function openDiscovery(){
+ const el=document.getElementById('live-list'); evidenceState.generation++;
+ const options=SPECIALTIES.filter(x=>subs.has(x.id));
+ el.innerHTML=`<div class="card" style="padding:16px"><h3>All evidence · disease-specific discovery</h3><p>All years, all trial phases and registry statuses. Search one disease independently; load further pages to extend coverage. Includes independent Europe PMC and review/guideline searches. Review references can identify older trials. Publications are candidates, not automatically verified landmarks. Recruiting and Published are narrower current-awareness feeds.</p><label>Specialty <select id="evSpec">${options.map(x=>`<option value="${x.id}">${escEvidence(x.label)}</option>`).join('')}</select></label> <label>Disease <select id="evDisease"></select></label><p><label>Optional drug, mutation or trial acronym <input id="evExtra" placeholder="e.g. ripretinib or INTRIGUE"></label></p><button class="toolbtn" id="evGo">Search evidence</button></div><div id="evResults"></div>`;
+ const spec=document.getElementById('evSpec'), disease=document.getElementById('evDisease'); if(activeFilter&&options.some(x=>x.id===activeFilter))spec.value=activeFilter;
+ const fill=()=>{const terms=spec.value===activeFilter&&activeGroup?groupTerms():DISEASES[spec.value]||[];disease.innerHTML=(terms.length>1&&activeGroup&&spec.value===activeFilter?`<option value="${escEvidence(terms.join(' OR '))}">All ${escEvidence(activeGroup)}</option>`:'')+terms.map(x=>`<option value="${escEvidence(x)}">${escEvidence(x.split(' OR ')[0])}</option>`).join('');};spec.onchange=()=>{activeFilter=spec.value;activeGroup=null;renderRail();fill();};fill();document.getElementById('evGo').onclick=()=>runDiscovery(disease.value,document.getElementById('evExtra').value.trim());if(activeGroup)document.getElementById('evGo').click();
+}
+async function runDiscovery(term,extra){
+ if(!term)return;const gen=++evidenceState.generation;const target=document.getElementById('evResults');
+ const q=diseaseQuery(term)+(extra?' AND '+safeKeyword(extra):'')+' AND '+trialQuery;
+ const lanes=oncologyTopic(term)?Object.keys(oncologyLanes):[];
+ const gist=/stromal|\bGIST\b/i.test(term);const benchmarks=[['INTRIGUE','35947817'],['NAVIGATOR','32615108'],['VOYAGER','34343033'],['GRID','23177515'],['INVICTUS','32511981'],['IMADGIST','39337236'],['PERSIST-5','30383140']];
+ target.innerHTML=(gist&&!extra?`<div class="card" style="padding:14px"><b>GIST benchmark publications</b><p>Direct reference links, separate from automated search results.</p>${benchmarks.map(([n,id])=>`<p><a target="_blank" rel="noopener" href="https://pubmed.ncbi.nlm.nih.gov/${id}/">${n} · PMID ${id}</a></p>`).join('')}</div>`:'')+['PubMed','Registry','EuropePMC','Reviews','Broad',...lanes.map((_,i)=>'Onco'+i)].map(k=>`<div class="card" style="padding:12px"><b>${k==='Broad'?'Unfiltered publications (candidate evidence)':k.startsWith('Onco')?lanes[Number(k.slice(4))]:k}</b><p id="ev${k}Status"></p><div id="ev${k}Rows"></div><button class="toolbtn" id="ev${k}More">Load more</button></div>`).join('');
+ if(!extra&&(DISEASES[document.getElementById('evSpec').value]||[]).includes(term)){const panel=document.createElement('div');panel.className='card';panel.style.padding='14px';target.prepend(panel);panel.textContent='Historical archive: '+(EVIDENCE_API?'Loading coverage…':'Worker not configured. Live searches below are not a complete coverage audit.');if(EVIDENCE_API){let off=0;const load=async()=>{try{const u=new URL(EVIDENCE_API+'/archive');u.searchParams.set('disease',document.getElementById('evSpec').value+'|'+term);u.searchParams.set('offset',off);const r=await fetch(u);const j=await r.json();if(!r.ok||j.error)throw Error(j.error||r.status);panel.innerHTML='<b>Historical archive</b><p>'+j.total+' indexed records. '+j.progress.filter(x=>x.done).length+'/4 discovery lanes exhausted. Citation leads are unverified.</p>'+j.items.map(x=>'<p>'+escEvidence(x.title)+' · '+escEvidence(x.year)+' · <a target="_blank" rel="noopener" href="'+(x.source==='CTG'?'https://clinicaltrials.gov/study/':'https://europepmc.org/article/'+encodeURIComponent(x.source)+'/')+encodeURIComponent(x.id)+'">Source</a></p>').join('');if(off+50<j.total){const b=document.createElement('button');b.textContent='Next archive page';b.onclick=()=>{off+=50;load()};panel.append(b)}}catch(e){panel.textContent='Archive unavailable: '+e.message}};load();}}
+ let offset=0,token='' ,pmSeen=new Set(),ctSeen=new Set(),epSeen=new Set(),reviewSeen=new Set(),cursors={EuropePMC:'*',Reviews:'*',Broad:'*',...Object.fromEntries(lanes.map((_,i)=>['Onco'+i,'*']))},laneSeen={};
+ async function page(kind){const status=document.getElementById('ev'+kind+'Status'),rows=document.getElementById('ev'+kind+'Rows'),btn=document.getElementById('ev'+kind+'More');btn.disabled=true;status.textContent='Searching…';try{
+ let data=[],done=false,total='';
+ if(kind==='PubMed'){
+ const u=new URL(EUTILS+'esearch.fcgi');Object.entries({db:'pubmed',retmode:'json',retmax:100,retstart:offset,sort:'relevance',term:q}).forEach(([k,v])=>u.searchParams.set(k,v));const r=await fetch(u);if(!r.ok)throw Error(r.status);const j=(await r.json()).esearchresult;if(!j||j.ERROR)throw Error('Search rejected');const ids=j.idlist||[];total=j.count;
+ if(ids.length){const u2=new URL(EUTILS+'esummary.fcgi');Object.entries({db:'pubmed',retmode:'json',id:ids.join(',')}).forEach(([k,v])=>u2.searchParams.set(k,v));const r2=await fetch(u2);if(!r2.ok)throw Error(r2.status);const res=(await r2.json()).result||{};data=ids.map(id=>({id,title:res[id]?.title||id,meta:res[id]?.pubdate||'',url:'https://pubmed.ncbi.nlm.nih.gov/'+id+'/'}));}offset+=ids.length;done=offset>=Number(total)||!ids.length||offset>=10000;
+  }else if(kind==='EuropePMC'||kind==='Reviews'||kind==='Broad'||kind.startsWith('Onco')){
+ const terms=expandedTerms(term).map(safeKeyword).join(' OR ');
+ const disease='('+terms+')';
+ const keyword=extra?' AND '+safeKeyword(extra):'';
+ const filter=kind==='Broad'?'':kind.startsWith('Onco')?' AND ('+oncologyLanes[lanes[Number(kind.slice(4))]].split(' OR ').map(safeKeyword).join(' OR ')+')':kind==='Reviews'?' AND (PUB_TYPE:review OR PUB_TYPE:guideline OR TITLE:guideline OR TITLE:consensus)':' AND (PUB_TYPE:"clinical trial" OR PUB_TYPE:"randomized controlled trial" OR ABSTRACT:trial OR ABSTRACT:randomized OR ABSTRACT:randomised OR ABSTRACT:prospective OR ABSTRACT:phase OR ABSTRACT:NCT*)';
+ const u=new URL('https://www.ebi.ac.uk/europepmc/webservices/rest/search');Object.entries({query:disease+keyword+filter,format:'json',resultType:'core',pageSize:100,cursorMark:cursors[kind]}).forEach(([k,v])=>u.searchParams.set(k,v));const r=await fetch(u);if(!r.ok)throw Error(r.status);const j=await r.json();total=j.hitCount;data=(j.resultList?.result||[]).filter(x=>x.id&&x.source).map(x=>({id:x.pmid||x.source+':'+x.id,title:x.title,meta:x.pubYear||'',url:'https://europepmc.org/article/'+encodeURIComponent(x.source)+'/'+encodeURIComponent(x.id),refs:x.pmcid?'https://europepmc.org/articles/'+encodeURIComponent(x.pmcid):''}));done=!j.nextCursorMark||j.nextCursorMark===cursors[kind]||!data.length;cursors[kind]=j.nextCursorMark||cursors[kind];
+ }else{const u=new URL(CTG);Object.entries({'query.cond':expandedPhrase(term),pageSize:100,format:'json',countTotal:true}).forEach(([k,v])=>u.searchParams.set(k,v));if(extra)u.searchParams.set('query.term',extra);if(token)u.searchParams.set('pageToken',token);const r=await fetch(u);if(!r.ok)throw Error(r.status);const j=await r.json();total=j.totalCount??'';data=(j.studies||[]).map(z=>{const p=z.protocolSection||{},id=p.identificationModule?.nctId;return {id,title:p.identificationModule?.briefTitle,meta:[...(p.designModule?.phases||[]),p.statusModule?.overallStatus].filter(Boolean).join(' · '),url:'https://clinicaltrials.gov/study/'+id};}).filter(x=>x.id);token=j.nextPageToken||'';done=!token;}
+ if(gen!==evidenceState.generation||!target.isConnected)return;const seenSet={PubMed:pmSeen,Registry:ctSeen,EuropePMC:epSeen,Reviews:reviewSeen}[kind]||(laneSeen[kind]??=new Set());const unique=data.filter(x=>!seenSet.has(x.id)&&(seenSet.add(x.id),true));rows.insertAdjacentHTML('beforeend',withAds(unique.map(x=>`<div class="live-item"><div class="li-title">${escEvidence(x.title)}</div><div class="li-meta">${escEvidence(x.meta)} · <a href="${x.url}" target="_blank" rel="noopener">${escEvidence(x.id)} ↗</a>${x.refs?' · <a href="'+x.refs+'" target="_blank" rel="noopener">Full text / references</a>':''}</div></div>`)));status.textContent=`${seenSet.size} loaded${total!==''?' of '+total:''}${kind==='PubMed'&&offset>=10000?' · PubMed 10,000-result limit; narrow search to retrieve more.':''}`;btn.hidden=done;
+ }catch(e){status.textContent='Search incomplete: '+e.message+'. Retry this page.';}finally{btn.disabled=false;}}
+ const keys=['PubMed','Registry','EuropePMC','Reviews','Broad',...lanes.map((_,i)=>'Onco'+i)]; for(const k of keys)document.getElementById('ev'+k+'More').onclick=()=>page(k); for(let i=0;i<keys.length;i+=2){if(gen!==evidenceState.generation)return;await Promise.all(keys.slice(i,i+2).map(page));}
+}
+
+function openLiveSource(){
+  if(activeGroup&&liveSource==='discover'){openDiscovery();return;}
+  if(liveSource==='discover'){openDiscovery();return;}
+  if(liveSource==='published'){
+    if(!pubCache.length) loadPublished().then(()=>markPublishedSeen()); else { renderPublished(applyPubFilter()); markPublishedSeen(); }
+  } else {
+    if(!liveCache.length) loadLive(); else renderLive(applyFilterToCache());
+    markAllSeen();
+  }
+}
+document.getElementById('liveSeg').querySelectorAll('button').forEach(btn=>{
+  btn.onclick=()=>{
+    document.getElementById('liveSeg').querySelectorAll('button').forEach(x=>x.setAttribute('aria-selected','false'));
+    btn.setAttribute('aria-selected','true');
+    liveSource=btn.dataset.src;
+    openLiveSource();
+  };
+});
+document.querySelectorAll('nav.tabs button').forEach(b=>{
+  b.onclick=()=>{
+    document.querySelectorAll('nav.tabs button').forEach(x=>x.setAttribute('aria-selected','false'));
+    b.setAttribute('aria-selected','true');
+    view=b.dataset.view;
+    document.getElementById('view-landmark').hidden = view!=='landmark';
+    document.getElementById('view-live').hidden = view!=='live';
+    document.getElementById('view-watch').hidden = view!=='watch';
+    document.getElementById('view-settings').hidden = view!=='settings';
+    document.getElementById('rail').style.display = (view==='settings')?'none':'flex';renderGroups();
+    if(view==='landmark') renderLandmark();
+    if(view==='live') openLiveSource();
+    if(view==='watch'){ renderWatch(); refreshWatchStatus(); }
+    if(view==='settings'){ renderSubGrid(); updateSettingsStats(); reflectNotifToggle(); }
+  };
+});
+
+/* buttons */
+document.getElementById('refreshWatch').onclick=refreshWatchStatus;
+document.getElementById('refreshLive').onclick=()=>{
+  if(liveSource==='discover'){document.getElementById('evGo')?.click();return;}
+  if(liveSource==='published') loadPublished().then(fresh=>{ if(fresh&&fresh.length){firePubNotification(fresh); toast(`${fresh.length} new`);} markPublishedSeen(); });
+  else checkForUpdates(false);
+};
+document.getElementById('checkNow').onclick=()=>{view='live';checkForUpdates(false);};
+document.getElementById('enableNotif').onclick=enableNotifs;
+document.getElementById('dismissNotif').onclick=()=>{store.set('notifDismissed',true);reflectNotifToggle();};
+document.getElementById('notifToggle').onclick=async()=>{
+  const on=store.get('notifOn',false)&&notifState()==='granted';
+  if(on){store.set('notifOn',false);toast('Alerts paused');reflectNotifToggle();}
+  else{await enableNotifs();}
+};
+document.getElementById('testNotif').onclick=async()=>{
+  const ok=await enableNotifs(); if(!ok)return;
+  fireNotification([{spec:[...subs][0]||'breast',title:'Test - this is how a new Phase III alert will look.'}]);
+  toast('Test notification sent');
+};
+
+/* toast */
+let toastT;
+function toast(msg){
+  const el=document.getElementById('toast');el.textContent=msg;el.classList.add('show');
+  clearTimeout(toastT);toastT=setTimeout(()=>el.classList.remove('show'),2600);
+}
+
+
+/* EVIDENCE PLUS: local library, search, comparison and optional cloud push */
+const EVIDENCE_API = ''; // Paste your deployed Cloudflare Worker URL here
+const EVIDENCE_VAPID_PUBLIC_KEY = ''; // Paste your PUBLIC VAPID key here (never the private key)
+let savedIds=new Set(store.get('evidenceSaved',[]));
+let compareIds=new Set();
+let savedOnly=false;
+const searchEl=document.getElementById('globalSearch');
+function cleanText(x){return String(x??'').toLowerCase();}
+function trialCatalogue(){
+  return [...TRIALS.map(t=>({id:'land:'+t.name,title:t.name,spec:t.spec,summary:t.pico,details:(t.find||[]).join(' | '),crit:(t.crit||[]).join(' | '),year:t.year,source:'Landmark'})),
+  ...liveCache.map(t=>({id:'ctg:'+t.nct,title:t.title,spec:t.spec,summary:t.summary,year:t.updated,source:'Register'})),
+  ...pubCache.map(t=>({id:'pub:'+(t.pmid||t.title),title:t.title,spec:t.spec,summary:t.summary||t.abstract||'',year:t.date||'',source:'PubMed'})),
+  ...WATCHLIST.map(t=>({id:'watch:'+t.name,title:t.name,spec:t.spec,summary:t.ask,source:'Watchlist'}))];
+}
+function matchesSearch(item){
+  const q=cleanText(searchEl.value).trim();
+  return (!savedOnly||savedIds.has(item.id))&&(!q||cleanText([item.title,item.spec,item.summary,item.details,item.crit,item.id].join(' ')).includes(q));
+}
+function decorateCards(){
+  const catalogue=trialCatalogue();
+  document.querySelectorAll('#landmark-list .card,#live-list .live-item,#watch-list .live-item').forEach(el=>{
+    let item;
+    if(el.closest('#landmark-list')){
+      const name=el.querySelector('h3')?.textContent?.trim();
+      item=catalogue.find(x=>x.source==='Landmark'&&x.title===name);
+    } else if(el.closest('#watch-list')){
+      const name=el.querySelector('.li-title')?.textContent?.trim();
+      item=catalogue.find(x=>x.source==='Watchlist'&&x.title===name);
+    } else {
+      const name=el.querySelector('.li-title')?.textContent?.trim();
+      item=catalogue.find(x=>x.source==='Register'&&x.title===name);
+    }
+    if(!item)return;
+    const shouldHide=!matchesSearch(item);if(el.hidden!==shouldHide)el.hidden=shouldHide;
+    let actions=el.querySelector('.evidence-actions');
+    if(!actions){actions=document.createElement('div');actions.className='evidence-actions';
+      (el.querySelector('.card-body')||el).appendChild(actions);}
+    const signature=(savedIds.has(item.id)?'1':'0')+(compareIds.has(item.id)?'1':'0');
+    if(actions.dataset.signature===signature)return;
+    actions.dataset.signature=signature;actions.innerHTML='';
+    for(const [label,collection,limit] of [['☆ Save',savedIds,Infinity],['⇄ Compare',compareIds,3]]){
+      const b=document.createElement('button');b.type='button';b.textContent=label;
+      b.classList.toggle('selected',collection.has(item.id));
+      b.setAttribute('aria-pressed',String(collection.has(item.id)));
+      b.onclick=(ev)=>{ev.stopPropagation();if(collection.has(item.id))collection.delete(item.id);
+        else if(collection.size<limit)collection.add(item.id);else {toast('Compare up to three trials');return;}
+        store.set('evidenceSaved',[...savedIds]);updateEnhancements();};
+      actions.appendChild(b);
+    }
+  });
+  document.getElementById('savedCount').textContent=savedIds.size;
+  document.getElementById('compareCount').textContent=compareIds.size;
+}
+function escapeEvidence(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function renderComparison(){
+  const panel=document.getElementById('comparePanel');
+  if(!compareIds.size){panel.hidden=true;return;}
+  const items=trialCatalogue().filter(x=>compareIds.has(x.id));
+  panel.hidden=false;
+  panel.innerHTML='<div class="barrow"><strong>Trial comparison</strong><button class="toolbtn" id="closeComparison">Close</button></div><div class="compare-grid">'+items.map(t=>'<div class="compare-column"><h4>'+escapeEvidence(t.title)+'</h4><p><b>Specialty:</b> '+escapeEvidence(SPEC_LABEL[t.spec]||t.spec)+'</p><p><b>Source:</b> '+escapeEvidence(t.source)+'</p><p><b>Question:</b> '+escapeEvidence(t.summary)+'</p>'+(t.details?'<p><b>Findings:</b> '+escapeEvidence(t.details)+'</p>':'')+(t.crit?'<p><b>Limitations:</b> '+escapeEvidence(t.crit)+'</p>':'')+'</div>').join('')+'</div>';
+  panel.querySelector('#closeComparison').onclick=()=>{panel.hidden=true;};
+}
+let enhancementBusy=false;
+function updateEnhancements(){
+  if(enhancementBusy)return;enhancementBusy=true;
+  try{decorateCards();renderComparison();}finally{enhancementBusy=false;}
+}
+searchEl.addEventListener('input',updateEnhancements);
+document.getElementById('savedOnly').onclick=()=>{savedOnly=!savedOnly;document.getElementById('savedOnly').classList.toggle('selected',savedOnly);updateEnhancements();};
+document.getElementById('compareOpen').onclick=()=>{renderComparison();document.getElementById('comparePanel').hidden=false;};
+const prefIds=['alertResults','alertStatus','alertNew'];
+for(const id of prefIds){const el=document.getElementById(id);el.checked=store.get(id,id!=='alertStatus');el.onchange=()=>store.set(id,el.checked);}
+const freq=document.getElementById('alertFrequency');freq.value=store.get('alertFrequency','instant');freq.onchange=()=>store.set('alertFrequency',freq.value);
+function base64ToUint8Array(base64){const pad='='.repeat((4-base64.length%4)%4);const b=atob((base64+pad).replace(/-/g,'+').replace(/_/g,'/'));return Uint8Array.from(b,c=>c.charCodeAt(0));}
+async function subscribeCloudPush(){
+  if(!EVIDENCE_API||!EVIDENCE_VAPID_PUBLIC_KEY){toast('Configure the worker URL and public VAPID key first');return;}
+  try{
+    const reg=await navigator.serviceWorker.ready;
+    const permission=await Notification.requestPermission();if(permission!=='granted')throw Error('Notification permission not granted');
+    const subscription=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:base64ToUint8Array(EVIDENCE_VAPID_PUBLIC_KEY)});
+    const res=await fetch(EVIDENCE_API+'/subscribe',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({subscription,topics:[...subs],frequency:freq.value,events:prefIds.filter(x=>document.getElementById(x).checked)})});
+    if(!res.ok)throw Error('Subscription failed: '+res.status);
+    document.getElementById('pushState').textContent='Background alerts enabled for this device.';toast('Background alerts enabled');
+  }catch(err){toast(err.message||'Could not subscribe');}
+}
+document.getElementById('pushSubscribe').onclick=subscribeCloudPush;
+const unsubscribePushButton=document.createElement('button');unsubscribePushButton.className='toolbtn';unsubscribePushButton.textContent='Disable background alerts';unsubscribePushButton.style.marginLeft='8px';
+document.getElementById('pushSubscribe').insertAdjacentElement('afterend',unsubscribePushButton);
+unsubscribePushButton.onclick=async()=>{try{const reg=await navigator.serviceWorker.ready;const subscription=await reg.pushManager.getSubscription();if(!subscription){toast('No active subscription');return;}
+ if(EVIDENCE_API){const res=await fetch(EVIDENCE_API+'/unsubscribe',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({endpoint:subscription.endpoint})});if(!res.ok)throw Error('Could not remove cloud subscription');}
+ await subscription.unsubscribe();document.getElementById('pushState').textContent='Background alerts disabled on this device.';toast('Background alerts disabled');
+ }catch(e){toast(e.message||'Unable to unsubscribe')}};
+
+async function updateCloudSubscription(){
+ if(!EVIDENCE_API || !('serviceWorker' in navigator))return;
+ try{const reg=await navigator.serviceWorker.ready;const subscription=await reg.pushManager.getSubscription();if(!subscription)return;
+ await fetch(EVIDENCE_API+'/subscribe',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({subscription,topics:[...subs],frequency:freq.value,events:prefIds.filter(x=>document.getElementById(x).checked)})});
+ }catch(e){console.warn('Could not update push preferences',e)}
+}
+for(const id of prefIds)document.getElementById(id).addEventListener('change',updateCloudSubscription);
+freq.addEventListener('change',updateCloudSubscription);
+
+document.getElementById('pushState').textContent=EVIDENCE_API?'Cloud worker configured. Subscribe to activate.':'Cloud worker not configured. See README for setup.';
+const enhanceObserver=new MutationObserver(()=>{if(!enhancementBusy)requestAnimationFrame(updateEnhancements)});
+for(const id of ['landmark-list','live-list','watch-list'])enhanceObserver.observe(document.getElementById(id),{childList:true});
+setTimeout(updateEnhancements,100);
+
+/* ============================================================
+   INIT
+   ============================================================ */
+renderRail();
+renderLandmark();
+updateSettingsStats();
+mountAds();
+if('serviceWorker' in navigator){
+  navigator.serviceWorker.register('sw.js').catch(()=>{});
+}
+// background checks on load (silent) so badges/alerts are ready
+setTimeout(()=>checkForUpdates(true), 1200);
+setTimeout(()=>checkPublished(true), 2600);
+// periodic re-check while app is open (every 30 min)
+setInterval(()=>checkForUpdates(true), 30*60*1000);
+setInterval(()=>checkPublished(true), 35*60*1000);
+</script>
+</body>
+</html>
