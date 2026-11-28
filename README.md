@@ -49,3 +49,7 @@ The site alone cannot send background notifications. The steps below deploy the 
 ## Local checks
 
 From the `worker` folder: `node --check index.js`. For the frontend, extract the inline JavaScript and check it with `node --check`. A real end-to-end push test requires a deployed Worker, D1 database, VAPID credentials and subscribed device.
+
+
+## V3 discovery
+Upload index.html and diseases.js together at the repository root. Trials > All evidence provides independent disease searches, all dates and registry statuses, optional keyword, and manual pagination. Existing recruiting feed remains Phase III. Published feed is broader but bounded. Worker monitoring is broadened to interventional registry trials and more publication types, but retains existing specialty-level scheduled limits; no historical D1 backfill or citation crawling is implemented. GIST benchmark links are manually supplied, not proof of automated retrieval.
